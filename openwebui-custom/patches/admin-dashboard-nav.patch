@@ -1,0 +1,42 @@
+diff --git a/src/lib/components/layout/Sidebar/UserMenu.svelte b/src/lib/components/layout/Sidebar/UserMenu.svelte
+index 36e41ee..c16ca83 100644
+--- a/src/lib/components/layout/Sidebar/UserMenu.svelte
++++ b/src/lib/components/layout/Sidebar/UserMenu.svelte
+@@ -25,6 +25,7 @@
+ 	import Settings from '$lib/components/icons/Settings.svelte';
+ 	import KeyIcon from './icons/Key.svelte';
+ 	import UserIcon from './icons/User.svelte';
++	import ChartBar from '$lib/components/icons/ChartBar.svelte';
+ 	import WorkspaceIcon from './icons/Workspace.svelte';
+ 	import XMarkIcon from './icons/XMark.svelte';
+ 	import { updateUserStatus, updateUserSettings } from '$lib/apis/users';
+@@ -522,6 +523,29 @@
+ 			<hr class="border-gray-50/30 dark:border-gray-800/30 my-0.5 mx-1 p-0" />
+ 
+ 			{#if role === 'admin'}
++				<a
++					href="/admin/"
++					draggable="false"
++					class="flex h-[1.6875rem] items-center gap-2 rounded-xl px-2 text-[13px] w-full hover:bg-gray-50/40 dark:hover:bg-gray-800/40 transition cursor-pointer select-none"
++					on:click={async (e) => {
++						if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) {
++							return;
++						}
++						e.preventDefault();
++						show = false;
++						window.location.assign('/admin/');
++						if ($mobile) {
++							await tick();
++							showSidebar.set(false);
++						}
++					}}
++				>
++					<div class="self-center">
++						<ChartBar className="size-3.5" />
++					</div>
++					<div class=" self-center truncate">Admin Dashboard</div>
++				</a>
++
+ 				<a
+ 					href="/admin"
+ 					draggable="false"

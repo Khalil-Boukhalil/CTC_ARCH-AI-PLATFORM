@@ -1,0 +1,29 @@
+model_list:
+  # Kept for backward compatibility with the Phase 1 Open WebUI connection.
+  - model_name: ctc-local
+    litellm_params:
+      model: ollama/qwen2.5:0.5b
+      api_base: http://host.docker.internal:11434
+
+  # Router-facing aliases. The router selects an alias; LiteLLM selects/provider-executes it.
+  - model_name: ctc-qwen-small
+    litellm_params:
+      model: ollama/qwen2.5:0.5b
+      api_base: http://host.docker.internal:11434
+
+  - model_name: ctc-qwen-strong
+    litellm_params:
+      model: ollama/qwen2.5:1.5b
+      api_base: http://host.docker.internal:11434
+
+general_settings:
+  # Keep spend/token/model metadata, but never persist prompt or response bodies.
+  store_prompts_in_spend_logs: false
+  user_header_mappings:
+    - header_name: X-OpenWebUI-User-Id
+      litellm_user_role: internal_user
+    - header_name: X-OpenWebUI-User-Email
+      litellm_user_role: customer
+
+litellm_settings:
+  turn_off_message_logging: true

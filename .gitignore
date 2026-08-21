@@ -1,0 +1,25 @@
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+.openwebui_secret_key
+*.key
+*.pem
+admin-api/.env
+admin-api/.venv/
+admin-api/__pycache__/
+admin-dashboard/.env
+admin-dashboard/node_modules/
+openwebui-custom/build/
+openwebui-custom/source/
+openwebui-custom/*.tar.gz
+openwebui-custom/stage-admin-api/
+reverse-proxy/stage/
+*.pyc
+
+# Local operational backups contain company data and secrets.
+backups/
+certificates/*.crt
+certificates/*.cer

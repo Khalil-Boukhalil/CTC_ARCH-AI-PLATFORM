@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+ENV PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=8
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
+
+COPY main.py auth.py database.py analytics.py ./
+
+EXPOSE 5000
+
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5000", "--proxy-headers", "--forwarded-allow-ips", "*"]

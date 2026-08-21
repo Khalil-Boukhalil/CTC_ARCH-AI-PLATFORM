@@ -1,0 +1,23 @@
+http://ai.ctc-arch.lan, http://ai.ctc-arch.local {
+	redir https://{host}{uri} 308
+}
+
+https://ai.ctc-arch.lan, https://ai.ctc-arch.local {
+	tls internal
+	encode zstd gzip
+
+	@dashboard path /admin/ /admin/assets/*
+	handle @dashboard {
+		header Cache-Control "no-store"
+		uri strip_prefix /admin
+		reverse_proxy admin-dashboard:80
+	}
+
+	handle_path /admin-api/* {
+		reverse_proxy admin-api:5000
+	}
+
+	handle {
+		reverse_proxy open-webui:8080
+	}
+}

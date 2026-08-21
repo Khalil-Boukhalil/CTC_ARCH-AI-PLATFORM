@@ -1,0 +1,179 @@
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  reverse-proxy:
+    image: ctc-arch/caddy:local
+    build:
+      context: .
+      dockerfile: reverse-proxy/Dockerfile
+    container_name: ctc-reverse-proxy
+    restart: unless-stopped
+    logging: *default-logging
+    entrypoint: ["caddy"]
+    command: ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      open-webui:
+        condition: service_healthy
+      admin-api:
+        condition: service_healthy
+      admin-dashboard:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  open-webui:
+    image: ctc-arch/open-webui:0.11.0
+    build:
+      context: ./openwebui-custom
+    container_name: open-webui
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      ai-router:
+        condition: service_healthy
+    environment:
+      WEBUI_NAME: CTC-ARCH AI
+      WEBUI_URL: https://ai.ctc-arch.lan
+      CORS_ALLOW_ORIGIN: https://ai.ctc-arch.lan;https://ai.ctc-arch.local
+      # Used for a new Open WebUI volume. Existing installations use the
+      # one-time configure-openwebui-router.ps1 migration documented below.
+      OPENAI_API_BASE_URL: http://ai-router:8000/v1
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_BASE_URLS: http://ai-router:8000/v1
+      OPENAI_API_KEYS: ${LITELLM_MASTER_KEY}
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_SIGNUP: "false"
+      HF_HUB_OFFLINE: "1"
+      RAG_EMBEDDING_MODEL_AUTO_UPDATE: "false"
+    volumes:
+      - open-webui:/app/backend/data
+      - ./.openwebui_secret_key:/app/backend/.webui_secret_key:ro
+
+  admin-api:
+    image: ctc-arch/admin-api:1.0
+    build:
+      context: ./admin-api
+    container_name: ctc-admin-api
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      open-webui:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      OPENWEBUI_BASE_URL: http://open-webui:8080
+
+  admin-dashboard:
+    image: ctc-arch/admin-dashboard:1.0
+    build:
+      context: ./admin-dashboard
+    container_name: ctc-admin-dashboard
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  postgres:
+    # Pinned so a rebuild cannot silently change the database runtime.
+    image: postgres@sha256:e38411452a464af89e5adadb8d223bf53b898d47d6ef918b2d58c08707350449
+    container_name: ctc-postgres
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - litellm_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  litellm:
+    # Pinned to the audited image behind main-latest on 2026-08-20.
+    image: ghcr.io/berriai/litellm@sha256:aded103a25605460bd6338fee6ba0bdbecfc548a27b59a1710f591c91671b47a
+    container_name: litellm
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    command:
+      - "--config"
+      - "/app/config.yaml"
+      - "--port"
+      - "4000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ai-router:
+    image: ctc-arch/ai-router:1.0
+    build:
+      context: ./ai-router
+    container_name: ctc-ai-router
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      litellm:
+        condition: service_healthy
+    environment:
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      PUBLIC_MODEL_NAME: ctc-arch-auto
+      SMALL_MODEL: ctc-qwen-small
+      STRONG_MODEL: ctc-qwen-strong
+      LONG_PROMPT_WORDS: 100
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  open-webui:
+    external: true
+  litellm_postgres_data:
+  caddy_data:
+  caddy_config:
