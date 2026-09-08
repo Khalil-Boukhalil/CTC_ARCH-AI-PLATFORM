@@ -9,8 +9,11 @@ COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 
-COPY main.py auth.py database.py analytics.py ./
+COPY main.py auth.py database.py analytics.py collaboration.py collaboration_jobs.py collaboration_v3.py ./
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY tests ./tests
 
 EXPOSE 5000
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 5000 --proxy-headers --forwarded-allow-ips '*' "]

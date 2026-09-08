@@ -12,6 +12,7 @@ $manifestPath = Join-Path $backupFull "manifest.json"
 $postgresDump = Join-Path $backupFull "postgres\litellm.dump"
 $openWebUIPath = Join-Path $backupFull "openwebui"
 $caddyPath = Join-Path $backupFull "caddy"
+$collaborationPath = Join-Path $backupFull "collaboration"
 $requiredFiles = @(
     $manifestPath,
     $postgresDump,
@@ -27,8 +28,11 @@ foreach ($path in $requiredFiles) {
 }
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.format_version -ne 2) {
+if ($manifest.format_version -notin @(2, 3)) {
     throw "Unsupported backup format version: $($manifest.format_version)"
+}
+if ($manifest.format_version -ge 3 -and -not (Test-Path -LiteralPath (Join-Path $collaborationPath "files.tar.gz") -PathType Leaf)) {
+    throw "Restore drill requires missing collaboration/files.tar.gz"
 }
 foreach ($file in $manifest.files) {
     $path = Join-Path $backupFull ($file.path.Replace("/", "\"))
@@ -47,6 +51,7 @@ $scratchVolume = "ctc-stage2-restore-pgdata-$suffix".ToLowerInvariant()
 $scratchOpenWebUIVolume = "ctc-stage2-restore-webui-$suffix".ToLowerInvariant()
 $scratchCaddyDataVolume = "ctc-stage3-restore-caddy-data-$suffix".ToLowerInvariant()
 $scratchCaddyConfigVolume = "ctc-stage3-restore-caddy-config-$suffix".ToLowerInvariant()
+$scratchCollaborationVolume = "ctc-stage3-restore-collaboration-$suffix".ToLowerInvariant()
 $postgresImage = "postgres@sha256:e38411452a464af89e5adadb8d223bf53b898d47d6ef918b2d58c08707350449"
 $openWebUIImage = "ctc-arch/open-webui:0.11.0"
 
@@ -57,6 +62,17 @@ function New-SecureToken {
 }
 
 try {
+    if ($manifest.format_version -ge 3) {
+        Write-Output "Restoring collaboration files into an isolated volume..."
+        & docker volume create $scratchCollaborationVolume | Out-Null
+        & docker run --rm --entrypoint sh `
+            --mount "type=volume,source=$scratchCollaborationVolume,target=/data" `
+            --mount "type=bind,source=$collaborationPath,target=/backup,readonly" `
+            ctc-arch/admin-api:1.0 -c "tar -xzf /backup/files.tar.gz -C /data"
+        if ($LASTEXITCODE -ne 0) { throw "Could not restore collaboration files." }
+        $restoredFileCount = & docker run --rm --entrypoint sh --mount "type=volume,source=$scratchCollaborationVolume,target=/data" ctc-arch/admin-api:1.0 -c "find /data -type f | wc -l"
+        if ([int64]$restoredFileCount -ne [int64]$manifest.data.collaboration_files) { throw "Collaboration file count differs from manifest." }
+    }
     Write-Output "Restoring Caddy HTTPS state into isolated Docker volumes..."
     & docker volume create $scratchCaddyDataVolume | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not create scratch Caddy data volume." }
@@ -169,7 +185,17 @@ print(json.dumps(result))
         throw "Restored LiteLLM spend-log count differs from the backup manifest."
     }
 
-    Write-Output "Restore drill passed: users=$($sqlite.users), chats=$($sqlite.chats), settings=$($sqlite.settings), spend_logs=$restoredSpendCount"
+    if ($null -ne $manifest.data.collaboration_projects) {
+        $restoredProjectCount = & docker exec $scratchContainer psql -U restore_user -d restore_db -Atc 'select count(*) from ctc_collab.projects;'
+        $restoredMessageCount = & docker exec $scratchContainer psql -U restore_user -d restore_db -Atc 'select count(*) from ctc_collab.messages;'
+        if ($LASTEXITCODE -ne 0) { throw "Could not validate restored collaboration data." }
+        if ([int64]$restoredProjectCount -ne [int64]$manifest.data.collaboration_projects -or
+            [int64]$restoredMessageCount -ne [int64]$manifest.data.collaboration_messages) {
+            throw "Restored collaboration counts differ from the backup manifest."
+        }
+    }
+
+    Write-Output "Restore drill passed: users=$($sqlite.users), chats=$($sqlite.chats), settings=$($sqlite.settings), spend_logs=$restoredSpendCount, collaboration_projects=$restoredProjectCount, collaboration_messages=$restoredMessageCount"
 } finally {
     if ($scratchContainer -match '^ctc-stage2-restore-pg-') {
         & docker rm -f $scratchContainer 2>$null | Out-Null
@@ -185,5 +211,8 @@ print(json.dumps(result))
     }
     if ($scratchCaddyConfigVolume -match '^ctc-stage3-restore-caddy-config-') {
         & docker volume rm $scratchCaddyConfigVolume 2>$null | Out-Null
+    }
+    if ($scratchCollaborationVolume -match '^ctc-stage3-restore-collaboration-') {
+        & docker volume rm $scratchCollaborationVolume 2>$null | Out-Null
     }
 }

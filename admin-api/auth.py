@@ -13,22 +13,18 @@ load_dotenv(BASE_DIR / ".env")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def require_admin_user(
-    request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-):
-    token = None
-    if credentials is not None and credentials.scheme.lower() == "bearer":
-        token = credentials.credentials
-    elif request.cookies.get("token"):
-        token = request.cookies.get("token")
+def _authentication_error(detail="Invalid or expired authentication"):
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
+
+def authenticate_token(token: str):
+    """Validate a bearer token against Open WebUI and return its user identity."""
     if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _authentication_error("Authentication required")
 
     openwebui_url = os.getenv("OPENWEBUI_BASE_URL")
     if not openwebui_url:
@@ -50,11 +46,7 @@ def require_admin_user(
         ) from error
 
     if response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired authentication",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _authentication_error()
 
     if response.status_code != status.HTTP_200_OK:
         raise HTTPException(
@@ -65,7 +57,7 @@ def require_admin_user(
     try:
         user = response.json()
         user_id = user["id"]
-        role = user["role"]
+        user["role"]
     except (ValueError, KeyError, TypeError) as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -73,18 +65,37 @@ def require_admin_user(
         ) from error
 
     if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication identity",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _authentication_error("Invalid authentication identity")
+    return user
 
-    if role != "admin":
+
+def require_authenticated_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    token = None
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    elif request.cookies.get("token"):
+        token = request.cookies.get("token")
+
+    if not token:
+        raise _authentication_error("Authentication required")
+
+    user = authenticate_token(token)
+    request.state.openwebui_token = token
+    request.state.openwebui_user = user
+    return user
+
+
+def require_admin_user(
+    request: Request,
+    user=Depends(require_authenticated_user),
+):
+    if user.get("role") != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Open WebUI administrator role required",
         )
 
-    request.state.openwebui_token = token
-    request.state.openwebui_user = user
     return user

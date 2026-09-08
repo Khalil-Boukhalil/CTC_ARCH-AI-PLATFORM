@@ -9,7 +9,7 @@ Set-StrictMode -Version Latest
 
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $requiredModels = @("qwen2.5:0.5b", "qwen2.5:1.5b")
-$expectedServiceCount = 7
+$expectedServiceCount = 9
 
 function Test-DockerReady {
     & docker info 2>$null | Out-Null

@@ -14,6 +14,9 @@ Browser: http://ai.ctc-arch.local
    CTC-ARCH Router           |
         |                    |
         +---- LiteLLM -------+---- PostgreSQL
+                             +---- Collaboration V1
+                                      |
+                                    Redis
                  |
                Ollama
 ```
@@ -23,8 +26,8 @@ Browser: http://ai.ctc-arch.local
 - `http://ai.ctc-arch.local/admin-api/` - FastAPI Admin API
 
 The exact `/admin` route still belongs to Open WebUI's built-in Admin Panel.
-The trailing-slash `/admin/` route is the CTC-ARCH usage dashboard. LiteLLM and
-PostgreSQL have no host ports and remain on the private Compose network.
+The trailing-slash `/admin/` route is the CTC-ARCH usage dashboard. LiteLLM,
+PostgreSQL, and Redis have no host ports and remain on the private Compose network.
 
 ## One-time Windows setup
 
@@ -85,6 +88,23 @@ credential is included in the React bundle.
 `src/lib/components/layout/Sidebar/UserMenu.svelte` at the pinned v0.11.0 source
 revision. It adds an admin-only chart link that performs a full navigation to
 `/admin/`. See `openwebui-custom/README.md` before upgrading Open WebUI.
+
+## Collaboration V1–V3
+
+Authenticated employees can open **Shared Projects** from the normal Open WebUI
+sidebar. Shared projects use the same individual Open WebUI identities, but
+their projects, memberships, chats, and ordered messages are stored in the
+isolated PostgreSQL `ctc_collab` schema. Redis provides only transient presence
+and WebSocket Pub/Sub; restarting Redis cannot remove conversation history.
+
+Shared-chat AI responses follow the existing Router -> LiteLLM -> provider path
+and carry the initiating employee's Open WebUI identity headers, so normal
+routing and usage analytics remain in force. Standard Open WebUI chats are not
+changed. See [docs/collaboration-v1.md](docs/collaboration-v1.md) for the data
+model and original V1 behavior. See
+[docs/collaboration-v2-v3.md](docs/collaboration-v2-v3.md) for reliable
+reconnect/AI jobs, presence and typing, audit, notifications, mentions,
+reactions, shared files, lifecycle controls, analytics, testing, and rollback.
 
 ## AI Router V1
 

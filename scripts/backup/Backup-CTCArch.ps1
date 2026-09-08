@@ -26,6 +26,7 @@ $stagingPath = Join-Path $backupRootFull ".incomplete-$timestamp-$PID"
 $postgresTemp = "/tmp/ctc-arch-backup-$PID.dump"
 $openWebUITemp = "/tmp/ctc-arch-backup-$PID"
 $caddyTemp = "/tmp/ctc-arch-backup-$PID"
+$collaborationTemp = "/tmp/ctc-arch-collaboration-files-$PID.tar.gz"
 
 function Invoke-Docker {
     param([Parameter(Mandatory)][string[]]$Arguments)
@@ -54,10 +55,11 @@ try {
     [IO.Directory]::CreateDirectory((Join-Path $stagingPath "postgres")) | Out-Null
     [IO.Directory]::CreateDirectory((Join-Path $stagingPath "openwebui")) | Out-Null
     [IO.Directory]::CreateDirectory((Join-Path $stagingPath "caddy")) | Out-Null
+    [IO.Directory]::CreateDirectory((Join-Path $stagingPath "collaboration")) | Out-Null
     [IO.Directory]::CreateDirectory((Join-Path $stagingPath "config\litellm")) | Out-Null
 
     Invoke-Docker -Arguments @("info") | Out-Null
-    $requiredContainers = @("ctc-postgres", "open-webui", "ctc-reverse-proxy")
+    $requiredContainers = @("ctc-postgres", "open-webui", "ctc-reverse-proxy", "ctc-admin-api")
     foreach ($container in $requiredContainers) {
         $running = (& docker inspect --format '{{.State.Running}}' $container 2>$null)
         if ($LASTEXITCODE -ne 0 -or $running -ne "true") {
@@ -143,6 +145,12 @@ for relative_path in databases:
     Invoke-Docker -Arguments @("exec", "ctc-reverse-proxy", "tar", "-tzf", "$caddyTemp/caddy-config.tar.gz") | Out-Null
     Invoke-Docker -Arguments @("cp", "ctc-reverse-proxy`:$caddyTemp/.", (Join-Path $stagingPath "caddy"))
 
+    Write-Output "Archiving private collaboration project files..."
+    Invoke-Docker -Arguments @("exec", "ctc-admin-api", "tar", "-czf", $collaborationTemp, "-C", "/data/collaboration-files", ".")
+    Invoke-Docker -Arguments @("exec", "ctc-admin-api", "tar", "-tzf", $collaborationTemp) | Out-Null
+    $collaborationArchive = Join-Path (Join-Path $stagingPath "collaboration") "files.tar.gz"
+    Invoke-Docker -Arguments @("cp", "ctc-admin-api`:$collaborationTemp", $collaborationArchive)
+
     Write-Output "Backing up recovery configuration without displaying secrets..."
     Copy-Item -LiteralPath $envPath -Destination (Join-Path $stagingPath "config\.env")
     Copy-Item -LiteralPath $secretPath -Destination (Join-Path $stagingPath "config\.openwebui_secret_key")
@@ -185,6 +193,14 @@ print(json.dumps(counts))
         -d $environment["POSTGRES_DB"] `
         -At
     if ($LASTEXITCODE -ne 0) { throw "Could not read PostgreSQL backup count." }
+    $collaborationProjectCountQuery = 'select count(*) from ctc_collab.projects;'
+    $collaborationProjectCount = $collaborationProjectCountQuery | & docker exec -i ctc-postgres psql `
+        -U $environment["POSTGRES_USER"] -d $environment["POSTGRES_DB"] -At
+    if ($LASTEXITCODE -ne 0) { throw "Could not read collaboration project count." }
+    $collaborationMessageCountQuery = 'select count(*) from ctc_collab.messages;'
+    $collaborationMessageCount = $collaborationMessageCountQuery | & docker exec -i ctc-postgres psql `
+        -U $environment["POSTGRES_USER"] -d $environment["POSTGRES_DB"] -At
+    if ($LASTEXITCODE -ne 0) { throw "Could not read collaboration message count." }
 
     $files = Get-ChildItem -LiteralPath $stagingPath -Recurse -File | ForEach-Object {
         $relativePath = $_.FullName.Substring($stagingPath.Length).TrimStart([char[]]"\/")
@@ -195,13 +211,16 @@ print(json.dumps(counts))
         }
     }
     $manifest = [ordered]@{
-        format_version = 2
+        format_version = 3
         created_at = (Get-Date).ToString("o")
         compose_project = "ctc_arch"
         retention_count = $RetentionCount
         data = [ordered]@{
             openwebui = ($webuiCountsJson | ConvertFrom-Json)
             litellm_spend_logs = [int64]$spendCount
+            collaboration_projects = [int64]$collaborationProjectCount
+            collaboration_messages = [int64]$collaborationMessageCount
+            collaboration_files = [int64](& docker exec ctc-admin-api sh -c "find /data/collaboration-files -type f | wc -l")
         }
         files = @($files)
     }
@@ -237,4 +256,5 @@ print(json.dumps(counts))
     & docker exec ctc-postgres rm -f $postgresTemp 2>$null | Out-Null
     & docker exec open-webui rm -rf $openWebUITemp 2>$null | Out-Null
     & docker exec ctc-reverse-proxy rm -rf $caddyTemp 2>$null | Out-Null
+    & docker exec ctc-admin-api rm -f $collaborationTemp 2>$null | Out-Null
 }

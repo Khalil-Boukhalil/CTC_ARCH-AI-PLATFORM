@@ -146,4 +146,4 @@ Use Task Manager for CPU/RAM/disk and `nvidia-smi` only if an NVIDIA driver/tool
 
 ## Reboot acceptance
 
-After DHCP, DNS, firewall, and client trust are applied, schedule an approved reboot window. Confirm Docker Desktop, Ollama, the startup task, all seven services, HTTPS, and a second LAN client recover. Do not claim Stage 3 reboot recovery from the earlier HTTP-only Stage 2 test.
+After DHCP, DNS, firewall, and client trust are applied, schedule an approved reboot window. Confirm Docker Desktop, Ollama, the startup task, all nine services, HTTPS, and a second LAN client recover. Do not claim Stage 3 reboot recovery from the earlier HTTP-only Stage 2 test.

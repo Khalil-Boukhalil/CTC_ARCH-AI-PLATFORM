@@ -32,6 +32,12 @@ COPY patches/ctc-employee-experience.patch /tmp/ctc-employee-experience.patch
 RUN git apply --recount --check /tmp/ctc-employee-experience.patch \
     && git apply --recount /tmp/ctc-employee-experience.patch
 
+COPY patches/collaboration-nav.patch /tmp/collaboration-nav.patch
+RUN git apply --recount --check /tmp/collaboration-nav.patch \
+    && git apply --recount /tmp/collaboration-nav.patch
+COPY frontend/src/lib/apis/collaboration /source/src/lib/apis/collaboration
+COPY ["frontend/src/routes/collaboration", "/source/src/routes/(app)/collaboration/"]
+
 # The branding named context points to ../branding in docker-compose.yml.
 # Copy the official source asset byte-for-byte; do not redraw or transform it.
 COPY --from=branding /ctc-arch-logo.jpg /source/static/static/ctc-arch-logo.jpg

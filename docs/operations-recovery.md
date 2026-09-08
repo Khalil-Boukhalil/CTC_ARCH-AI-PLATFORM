@@ -7,10 +7,11 @@ The current Compose project is `ctc_arch`. Its critical persistent data is:
 | Resource | Current name/path | Recovery treatment |
 |---|---|---|
 | Open WebUI | External Docker volume `open-webui`, mounted at `/app/backend/data` | Online SQLite snapshots for `webui.db` and Chroma plus an archive of all remaining files |
-| LiteLLM PostgreSQL | Docker volume `ctc_arch_litellm_postgres_data` | Custom-format `pg_dump`; never copy live database files |
+| PostgreSQL (LiteLLM and Collaboration V1–V3) | Docker volume `ctc_arch_litellm_postgres_data` | Custom-format `pg_dump`; never copy live database files |
 | Service credentials | `.env` | Copied without displaying its contents |
 | Open WebUI signing secret | `.openwebui_secret_key` | Copied without displaying its contents |
 | Caddy internal CA and certificates | Docker volumes `ctc_arch_caddy_data` and `ctc_arch_caddy_config` | Consistent tar archives; includes confidential CA private keys |
+| Collaboration project files | Docker volume `ctc_arch_collaboration_files` | `collaboration/files.tar.gz`; authorization metadata is in PostgreSQL |
 | Platform configuration | `docker-compose.yml`, `Caddyfile`, `litellm/config.yaml` | Copied individually |
 | Custom application source | Repository files | Stored as `config/platform-source.tar.gz`, excluding secrets, backups, dependencies, caches, and Git metadata |
 
@@ -53,6 +54,7 @@ openwebui/vector_db/chroma.sqlite3
 openwebui/openwebui-files.tar.gz
 caddy/caddy-data.tar.gz
 caddy/caddy-config.tar.gz
+collaboration/files.tar.gz
 config/.env
 config/.openwebui_secret_key
 config/docker-compose.yml
@@ -129,7 +131,7 @@ Run the startup verifier manually:
 .\scripts\startup\Start-CTCArch.ps1
 ```
 
-It checks Docker, starts Docker Desktop if necessary, checks/starts Ollama, verifies both local models, runs `docker compose up -d` without pulling or rebuilding, waits for all seven health checks, and validates Caddy/Open WebUI over HTTPS using the exported public CA certificate.
+It checks Docker, starts Docker Desktop if necessary, checks/starts Ollama, verifies both local models, runs `docker compose up -d` without pulling or rebuilding, waits for all nine health checks, and validates Caddy/Open WebUI over HTTPS using the exported public CA certificate.
 
 Every Compose service uses `restart: unless-stopped`. This restarts a container after its main process crashes. Docker health checks report unhealthy dependencies, but Docker Engine does not restart a process solely because a health check is unhealthy.
 

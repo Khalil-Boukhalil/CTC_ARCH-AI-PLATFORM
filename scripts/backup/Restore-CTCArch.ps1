@@ -18,6 +18,7 @@ $manifestPath = Join-Path $backupFull "manifest.json"
 $postgresDump = Join-Path $backupFull "postgres\litellm.dump"
 $openWebUIPath = Join-Path $backupFull "openwebui"
 $caddyPath = Join-Path $backupFull "caddy"
+$collaborationPath = Join-Path $backupFull "collaboration"
 $configPath = Join-Path $backupFull "config"
 $postgresTemp = "/tmp/ctc-arch-live-restore-$PID.dump"
 
@@ -49,8 +50,11 @@ foreach ($required in @(
 }
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.format_version -ne 2) {
+if ($manifest.format_version -notin @(2, 3)) {
     throw "Unsupported backup format version: $($manifest.format_version)"
+}
+if ($manifest.format_version -ge 3 -and -not (Test-Path -LiteralPath (Join-Path $collaborationPath "files.tar.gz") -PathType Leaf)) {
+    throw "Restore requires missing collaboration/files.tar.gz"
 }
 foreach ($file in $manifest.files) {
     $path = Join-Path $backupFull ($file.path.Replace("/", "\"))
@@ -67,7 +71,7 @@ if (-not $ConfirmRestore) {
     throw "Live restore requires the explicit -ConfirmRestore switch."
 }
 
-Write-Warning "This will overwrite the live LiteLLM database, Open WebUI volume, and Caddy HTTPS state."
+Write-Warning "This will overwrite the live PostgreSQL data (LiteLLM and collaboration), collaboration files, Open WebUI volume, and Caddy HTTPS state."
 Write-Warning "A new safety backup will be created first. No automatic rollback is attempted."
 $confirmation = Read-Host "Type RESTORE CTC-ARCH to continue"
 if ($confirmation -cne "RESTORE CTC-ARCH") {
@@ -114,9 +118,13 @@ try {
     if ($LASTEXITCODE -ne 0 -or $caddyDataVolume -ne "ctc_arch_caddy_data" -or $caddyConfigVolume -ne "ctc_arch_caddy_config") {
         throw "Caddy volume safety check failed."
     }
+    $collaborationVolume = (& docker volume inspect ctc_arch_collaboration_files --format '{{.Name}}').Trim()
+    if ($LASTEXITCODE -ne 0 -or $collaborationVolume -ne "ctc_arch_collaboration_files") {
+        throw "Collaboration file volume safety check failed."
+    }
 
     Write-Output "Stopping services that can write persistent application data..."
-    & docker compose -f (Join-Path $projectRoot "docker-compose.yml") stop reverse-proxy admin-api open-webui ai-router litellm
+    & docker compose -f (Join-Path $projectRoot "docker-compose.yml") stop reverse-proxy collaboration-worker admin-api open-webui ai-router litellm
     if ($LASTEXITCODE -ne 0) { throw "Could not stop dependent services." }
     $servicesStopped = $true
 
@@ -148,6 +156,21 @@ rm -f /data/vector_db/chroma.sqlite3-wal /data/vector_db/chroma.sqlite3-shm
         --mount "type=bind,source=$openWebUIPath,target=/backup,readonly" `
         ctc-arch/open-webui:0.11.0 -
     if ($LASTEXITCODE -ne 0) { throw "Open WebUI volume restore failed." }
+
+    if ($manifest.format_version -ge 3) {
+        Write-Output "Replacing private collaboration files from the validated backup..."
+        $restoreCollaboration = @'
+set -eu
+find /data -mindepth 1 -maxdepth 1 -exec rm -rf -- {} \;
+tar -xzf /backup/files.tar.gz -C /data
+'@
+        $restoreCollaboration = $restoreCollaboration.Replace("`r", "")
+        & docker run --rm --entrypoint sh `
+            --mount "type=volume,source=ctc_arch_collaboration_files,target=/data" `
+            --mount "type=bind,source=$collaborationPath,target=/backup,readonly" `
+            ctc-arch/admin-api:1.0 -c $restoreCollaboration
+        if ($LASTEXITCODE -ne 0) { throw "Collaboration file restore failed." }
+    }
 
     Write-Output "Replacing Caddy HTTPS state from the validated backup..."
     $restoreCaddy = @'
@@ -192,7 +215,7 @@ test -s /data/caddy/pki/authorities/local/root.key
     $healthy = $false
     for ($attempt = 1; $attempt -le 60; $attempt++) {
         $services = @(& docker compose -f (Join-Path $projectRoot "docker-compose.yml") ps --format json | ForEach-Object { $_ | ConvertFrom-Json })
-        if ($LASTEXITCODE -eq 0 -and $services.Count -eq 7 -and
+        if ($LASTEXITCODE -eq 0 -and $services.Count -eq 9 -and
             -not ($services | Where-Object { $_.State -ne "running" -or ($_.Health -and $_.Health -ne "healthy") })) {
             $healthy = $true
             break

@@ -83,6 +83,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       open-webui:
         condition: service_healthy
     environment:
@@ -92,6 +94,55 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       OPENWEBUI_BASE_URL: http://open-webui:8080
+      REDIS_URL: redis://redis:6379/0
+      AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      COLLABORATION_FILES_PATH: /data/collaboration-files
+    volumes:
+      - collaboration_files:/data/collaboration-files
+
+  collaboration-worker:
+    image: ctc-arch/admin-api:1.0
+    container_name: ctc-collaboration-worker
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["python", "collaboration_jobs.py"]
+    depends_on:
+      admin-api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-router:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      OPENWEBUI_BASE_URL: http://open-webui:8080
+      REDIS_URL: redis://redis:6379/0
+      AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,psycopg2,redis; psycopg2.connect(host=os.environ['POSTGRES_HOST'],dbname=os.environ['POSTGRES_DB'],user=os.environ['POSTGRES_USER'],password=os.environ['POSTGRES_PASSWORD'],connect_timeout=3).close(); redis.Redis.from_url(os.environ['REDIS_URL']).ping()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  redis:
+    image: redis@sha256:bb186d083732f669da90be8b0f975a37812b15e913465bb14d845db72a4e3e08
+    container_name: ctc-redis
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Presence and Pub/Sub are intentionally ephemeral: no host port or volume.
 
   admin-dashboard:
     image: ctc-arch/admin-dashboard:1.0
@@ -180,3 +231,4 @@ volumes:
   litellm_postgres_data:
   caddy_data:
   caddy_config:
+  collaboration_files:
