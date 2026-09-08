@@ -38,6 +38,15 @@ RUN git apply --recount --check /tmp/collaboration-nav.patch \
 COPY frontend/src/lib/apis/collaboration /source/src/lib/apis/collaboration
 COPY ["frontend/src/routes/collaboration", "/source/src/routes/(app)/collaboration/"]
 
+# CTC-ARCH premium UI. The design system lives in a single copied stylesheet;
+# the patch only wires it up and restyles the login, sidebar, welcome state and
+# model selector. Apply it last: its hunks are cut against the tree produced by
+# all of the patches above.
+COPY frontend/src/ctc-arch.css /source/src/ctc-arch.css
+COPY patches/ctc-premium-ui.patch /tmp/ctc-premium-ui.patch
+RUN git apply --recount --check /tmp/ctc-premium-ui.patch \
+    && git apply --recount /tmp/ctc-premium-ui.patch
+
 # The branding named context points to ../branding in docker-compose.yml.
 # Copy the official source asset byte-for-byte; do not redraw or transform it.
 COPY --from=branding /ctc-arch-logo.jpg /source/static/static/ctc-arch-logo.jpg

@@ -22,6 +22,47 @@ collaboration API client and Svelte route live under `frontend/src` and are copi
 into the pinned source during the build. Keeping new files outside a large patch
 makes future upstream review clearer. Normal Open WebUI chat routes are untouched.
 
+## The CTC-ARCH design system
+
+`frontend/src/ctc-arch.css` is the single source of truth for the CTC-ARCH visual
+language. It is copied into the pinned source and imported once from
+`src/routes/+layout.svelte`, after Tailwind and after upstream `app.css`, so every
+rule in it is a deliberate override layered on unmodified upstream styling.
+
+The file is organised in seven sections: brand tokens, the neutral ramp, the accent
+ramp, base surfaces, the application shell, CTC-ARCH components, and states. Most of
+the app-wide transformation comes from re-tuning Tailwind v4's `--color-gray-*` and
+`--color-blue-*` custom properties: because every `gray-*` and `blue-*` utility
+resolves through those variables, one block restyles the whole product with no
+markup churn and no extra CSS weight. Component rules are keyed on stable upstream
+ids (`#sidebar`, `#message-input-container`, `#messages-container`) or on `ctc-`
+prefixed classes owned by CTC-ARCH, which keeps them readable across upgrades.
+
+`ctc-premium-ui.patch` is applied **last**, because its hunks are cut against the
+tree produced by all of the patches above it. It is deliberately small and covers
+only what CSS cannot do:
+
+- `src/routes/+layout.svelte` — one import line for the design system.
+- `src/routes/auth/+page.svelte` — the split-panel login. Presentation only: the
+  handlers, bindings, `$config` feature flags, OAuth links and LDAP toggle are the
+  upstream ones.
+- `src/lib/components/chat/Placeholder.svelte` — the welcome state: a time-of-day
+  greeting and CTC-ARCH starter prompts that use the existing
+  `onSelect({ type: 'prompt' })` contract, with no new API.
+- `src/lib/components/layout/Sidebar.svelte` — brand lockup, grouped navigation
+  labels and an active state for **Shared Projects**.
+- `src/lib/components/chat/ModelSelector.svelte` — labels the routed
+  `ctc-arch-auto` entry point as "CTC-ARCH AI" and marks it *Auto-routed*. The value
+  sent to the backend is still the untouched upstream `model.id`, so AI Router and
+  LiteLLM routing are unaffected.
+
+The admin dashboard carries the same tokens in
+`admin-dashboard/src/ctc-arch-theme.css`, loaded after its existing `styles.css`.
+That file is styling-only by design so working analytics code is not put at risk.
+
+When upgrading Open WebUI, re-cut `ctc-premium-ui.patch` last, after the other
+patches apply cleanly, and re-run the production build.
+
 The upstream `LICENSE`, `LICENSE_NOTICE`, and copyright notices remain in the image.
 See `CTC-ARCH-CUSTOMIZATION-NOTICE.md` for the license boundary and pilot user limit.
 

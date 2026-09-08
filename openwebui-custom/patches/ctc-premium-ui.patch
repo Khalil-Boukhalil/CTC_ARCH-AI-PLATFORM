@@ -1,0 +1,1109 @@
+diff --git a/src/lib/components/chat/ModelSelector.svelte b/src/lib/components/chat/ModelSelector.svelte
+index b8fb51c..fce3436 100644
+--- a/src/lib/components/chat/ModelSelector.svelte
++++ b/src/lib/components/chat/ModelSelector.svelte
+@@ -3,6 +3,7 @@
+ 	import { getContext } from 'svelte';
+ 	import { toast } from 'svelte-sonner';
+ 	import Selector from './ModelSelector/Selector.svelte';
++	import Tooltip from '$lib/components/common/Tooltip.svelte';
+ 
+ 	import { updateUserSettings } from '$lib/apis/users';
+ 	import equal from 'fast-deep-equal';
+@@ -57,6 +58,16 @@
+ 	$: if (selectedModels.length > 1 && !compareModels) {
+ 		compareModels = true;
+ 	}
++
++	// CTC-ARCH: the platform exposes a single routed entry point (`ctc-arch-auto`)
++	// served by the CTC-ARCH AI Router. Presentation only — the value sent to the
++	// backend is still the untouched upstream `model.id`.
++	const CTC_AUTO_MODEL_ID = 'ctc-arch-auto';
++
++	const ctcLabel = (model: any) =>
++		model?.id === CTC_AUTO_MODEL_ID ? 'CTC-ARCH AI' : (model?.name ?? model?.id);
++
++	$: ctcAutoRouted = selectedModels.some((id: string) => id === CTC_AUTO_MODEL_ID);
+ </script>
+ 
+ <div class="flex min-w-0 max-w-full flex-col items-start">
+@@ -68,7 +79,7 @@
+ 					placeholder={$i18n.t('Select a model')}
+ 					items={$models.map((model) => ({
+ 						value: model.id,
+-						label: model.name,
++						label: ctcLabel(model),
+ 						model: model
+ 					}))}
+ 					{pinModelHandler}
+@@ -86,5 +97,13 @@
+ 				/>
+ 			</div>
+ 		</div>
++
++		{#if ctcAutoRouted}
++			<!-- CTC-ARCH: mark the routed default without exposing raw model
++			     infrastructure. Kept compact: this sits in a narrow composer slot. -->
++			<Tooltip content="CTC-ARCH selects the right model for each request." placement="top">
++				<span class="ctc-badge ctc-badge-gold ml-1 shrink-0 self-center">Auto</span>
++			</Tooltip>
++		{/if}
+ 	</div>
+ </div>
+diff --git a/src/lib/components/chat/Placeholder.svelte b/src/lib/components/chat/Placeholder.svelte
+index 0fde5a8..5478409 100644
+--- a/src/lib/components/chat/Placeholder.svelte
++++ b/src/lib/components/chat/Placeholder.svelte
+@@ -72,6 +72,56 @@
+ 
+ 	$: models = selectedModels.map((id) => $_models.find((m) => m.id === id));
+ 
++	// CTC-ARCH: time-of-day greeting. Purely presentational.
++	const greetingKey = () => {
++		const hour = new Date().getHours();
++		if (hour < 12) return 'Good morning';
++		if (hour < 18) return 'Good afternoon';
++		return 'Good evening';
++	};
++
++	// CTC-ARCH: starter prompts relevant to the company's day-to-day work.
++	// These use the existing `onSelect({ type: 'prompt' })` contract only —
++	// no new API, no new backend dependency.
++	const ctcSuggestions = [
++		{
++			title: 'Review a BOQ',
++			description: 'Check quantities and pricing lines for gaps or inconsistencies.',
++			prompt:
++				'I want to review a bill of quantities. Ask me for the section you need, then check the quantities, units and rates for gaps, duplicates and inconsistencies.'
++		},
++		{
++			title: 'Summarise a document',
++			description: 'Turn a long specification or report into a short brief.',
++			prompt:
++				'Summarise the document I am about to share into a short brief with the key decisions, obligations and open questions.'
++		},
++		{
++			title: 'Draft a client email',
++			description: 'Write a clear, professional message on behalf of the team.',
++			prompt:
++				'Help me draft a professional client email. Ask me for the recipient, the purpose and the key points first.'
++		},
++		{
++			title: 'Compare specifications',
++			description: 'Put two specifications side by side and surface the differences.',
++			prompt:
++				'Compare two specifications for me and set out the differences in a table, highlighting anything that affects cost or programme.'
++		},
++		{
++			title: 'Analyse project information',
++			description: 'Pull out risks, dependencies and next actions.',
++			prompt:
++				'Analyse the project information I share and set out the main risks, dependencies and next actions.'
++		},
++		{
++			title: 'Explain a technical term',
++			description: 'Get a plain-language explanation for the wider team.',
++			prompt:
++				'Explain a construction or engineering term in plain language that I can share with non-technical colleagues.'
++		}
++	];
++
+ 	// True when viewing a shared folder the current user doesn't own AND lacks write access
+ 	$: folderReadOnly =
+ 		$selectedFolder != null &&
+@@ -110,66 +160,26 @@
+ 					}}
+ 				/>
+ 			{:else}
+-				<div
+-					class="mb-4 flex size-24 items-center justify-center rounded-2xl border border-gray-200 bg-white p-2 shadow-sm dark:border-gray-700"
+-					in:fade={{ duration: 100 }}
+-				>
+-					<img
+-						src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
+-						class="size-full object-contain"
+-						alt="CTC-ARCH logo"
+-						draggable="false"
+-					/>
+-				</div>
+-				<div class="flex flex-row justify-center gap-2.5 @sm:gap-3 w-fit px-5 max-w-xl">
+-					<div class="flex shrink-0 justify-center">
+-						<div class="flex -space-x-4 mb-0.5" in:fade={{ duration: 100 }}>
+-							{#each models as model, modelIdx}
+-								<Tooltip
+-									content={(models[modelIdx]?.info?.meta?.tags ?? [])
+-										.map((tag) => tag.name.toUpperCase())
+-										.join(', ')}
+-									placement="top"
+-								>
+-									<button
+-										aria-hidden={models.length <= 1}
+-										aria-label={$i18n.t('Get information on {{name}} in the UI', {
+-											name: models[modelIdx]?.name
+-										})}
+-										on:click={() => {
+-											selectedModelIdx = modelIdx;
+-										}}
+-									>
+-										<img
+-											src={`${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id}&lang=${$i18n.language}`}
+-											class=" size-9 @sm:size-10 rounded-2xl"
+-											aria-hidden="true"
+-											draggable="false"
+-											on:error={(e) => {
+-												e.currentTarget.src = '/favicon.png';
+-											}}
+-										/>
+-									</button>
+-								</Tooltip>
+-							{/each}
+-						</div>
+-					</div>
+-
++				<!-- CTC-ARCH welcome state -->
++				<div class="flex w-full flex-col items-center" in:fade={{ duration: 120 }}>
+ 					<div
+-						class=" text-2xl @sm:text-2xl line-clamp-1 flex items-center"
+-						in:fade={{ duration: 100 }}
++						class="ctc-logo-plate mb-5 size-16 border border-gray-100 p-1.5 shadow-xs dark:border-gray-800"
+ 					>
+-						CTC-ARCH AI Workspace
++						<img
++							src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++							class="size-full object-contain"
++							alt="CTC-ARCH"
++							draggable="false"
++						/>
+ 					</div>
+-				</div>
+ 
+-				<div class="flex mt-1 mb-2">
+-					<div
+-						class="px-2 text-sm font-normal text-gray-500 dark:text-gray-400"
+-						in:fade={{ duration: 100, delay: 50 }}
+-					>
+-						Secure AI workspace for CTC-ARCH employees
+-					</div>
++					<h1 class="ctc-welcome-title">
++						{greetingKey()}{$user?.name ? `, ${$user.name.split(' ')[0]}` : ''}
++					</h1>
++					<p class="ctc-welcome-sub">How can CTC-ARCH AI help today?</p>
++					<p class="mt-1.5 text-[12px] text-gray-400 dark:text-gray-500">
++						CTC-ARCH selects the right model for each request.
++					</p>
+ 				</div>
+ 			{/if}
+ 
+@@ -213,5 +223,41 @@
+ 		<div class="mx-auto px-4 md:max-w-3xl md:px-6 min-h-62" in:fade={{ duration: 200, delay: 200 }}>
+ 			<FolderPlaceholder folder={$selectedFolder} />
+ 		</div>
++	{:else}
++		<!-- CTC-ARCH starter actions -->
++		<div
++			class="mx-auto mt-2 w-full max-w-3xl px-4 md:px-6"
++			in:fade={{ duration: 200, delay: 120 }}
++		>
++			<div class="ctc-eyebrow mb-2.5 text-start">Start with</div>
++			<div class="ctc-suggestions">
++				{#each ctcSuggestions as suggestion}
++					<button
++						type="button"
++						class="ctc-suggestion"
++						on:click={() => onSelect({ type: 'prompt', data: suggestion.prompt })}
++					>
++						<svg
++							class="ctc-suggestion-icon size-4"
++							viewBox="0 0 24 24"
++							fill="none"
++							stroke="currentColor"
++							stroke-width="1.5"
++							aria-hidden="true"
++						>
++							<path
++								stroke-linecap="round"
++								stroke-linejoin="round"
++								d="M8.25 6.75h7.5M8.25 12h7.5m-7.5 5.25h4.5M5.25 3.75h13.5a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V5.25a1.5 1.5 0 0 1 1.5-1.5Z"
++							/>
++						</svg>
++						<span class="min-w-0">
++							<span class="ctc-suggestion-title block">{suggestion.title}</span>
++							<span class="ctc-suggestion-desc block">{suggestion.description}</span>
++						</span>
++					</button>
++				{/each}
++			</div>
++		</div>
+ 	{/if}
+ </div>
+diff --git a/src/lib/components/layout/Sidebar.svelte b/src/lib/components/layout/Sidebar.svelte
+index 7ebd137..a8c4309 100644
+--- a/src/lib/components/layout/Sidebar.svelte
++++ b/src/lib/components/layout/Sidebar.svelte
+@@ -1140,12 +1140,12 @@
+ 					/>
+ 				</a>
+ 
+-				<a href="/" class="flex flex-1 px-0.5" on:click={newChatHandler}>
+-					<div
+-						id="sidebar-webui-name"
+-						class=" self-center font-normal text-gray-700 dark:text-gray-200"
+-					>
+-						{$WEBUI_NAME}
++				<a href="/" class="flex min-w-0 flex-1 px-0.5" on:click={newChatHandler}>
++					<div class="ctc-sidebar-brand self-center">
++						<div id="sidebar-webui-name" class="truncate text-gray-700 dark:text-gray-200">
++							{$WEBUI_NAME}
++						</div>
++						<div class="ctc-sidebar-brand-sub truncate">Enterprise AI Workspace</div>
+ 					</div>
+ 				</a>
+ 				<Tooltip
+@@ -1185,6 +1185,7 @@
+ 				}}
+ 			>
+ 				<div class="pb-1">
++					<div class="ctc-nav-label">AI Workspace</div>
+ 					<div class="px-1 flex justify-center text-gray-700 dark:text-gray-300">
+ 						<a
+ 							id="sidebar-new-chat-button"
+@@ -1227,10 +1228,13 @@
+ 						</button>
+ 					</div>
+ 
++					<div class="ctc-nav-label">Collaboration</div>
++
+ 					<div class="px-1 flex justify-center text-gray-700 dark:text-gray-300">
+ 						<a
+ 							id="sidebar-collaboration-button"
+-							class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-900 transition outline-none"
++							class="ctc-nav-item group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-900 transition outline-none"
++							data-active={$page.url.pathname.startsWith('/collaboration')}
+ 							href="/collaboration"
+ 							on:click={itemClickHandler}
+ 							draggable="false"
+diff --git a/src/routes/+layout.svelte b/src/routes/+layout.svelte
+index e9ecc03..8a68bdf 100644
+--- a/src/routes/+layout.svelte
++++ b/src/routes/+layout.svelte
+@@ -48,6 +48,8 @@
+ 
+ 	import '../tailwind.css';
+ 	import '../app.css';
++	// CTC-ARCH design system — see openwebui-custom/frontend/src/ctc-arch.css
++	import '../ctc-arch.css';
+ 	import 'tippy.js/dist/tippy.css';
+ 
+ 	import { executeToolServer, getBackendConfig, getModels, getVersion } from '$lib/apis';
+diff --git a/src/routes/auth/+page.svelte b/src/routes/auth/+page.svelte
+index 35bdef5..bcd1f9e 100644
+--- a/src/routes/auth/+page.svelte
++++ b/src/routes/auth/+page.svelte
+@@ -216,408 +216,428 @@
+ 	}}
+ />
+ 
+-<div class="w-full h-screen max-h-[100dvh] text-white relative" id="auth-page">
+-	<div class="w-full h-full absolute top-0 left-0 bg-white dark:bg-black"></div>
+ 
+-	<div class="w-full absolute top-0 left-0 right-0 h-8 drag-region" />
++<!--
++	CTC-ARCH premium login.
++
++	Presentation only: every handler, binding, store and conditional below is the
++	upstream one. `submitHandler`, `mode`, the `$config` feature flags, the OAuth
++	provider links and the LDAP toggle behave exactly as they do upstream.
++-->
++<div class="ctc-auth" id="auth-page">
++	<div class="w-full absolute top-0 left-0 right-0 h-8 drag-region"></div>
+ 
+ 	{#if loaded}
+-		<div
+-			class="fixed bg-transparent min-h-screen w-full flex justify-center z-50 text-black dark:text-white"
+-			id="auth-container"
+-		>
+-			<div class="w-full px-10 min-h-screen flex flex-col text-center">
+-				{#if ($config?.features.auth_trusted_header ?? false) || $config?.features.auth === false}
+-					<div class=" my-auto pb-10 w-full sm:max-w-md">
+-						<div
+-							class="flex items-center justify-center gap-3 text-xl sm:text-2xl text-center font-normal dark:text-gray-200"
+-						>
+-							<div>
+-								{$i18n.t('Signing in to {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME })}
+-							</div>
++		<!-- Brand panel — shown from `lg` upwards -->
++		<aside class="ctc-auth-brand" aria-hidden="true">
++			<div>
++				<div class="flex items-center gap-3.5">
++					<div class="ctc-logo-plate size-16 p-1.5">
++						<img
++							crossorigin="anonymous"
++							src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++							class="size-full object-contain"
++							alt=""
++						/>
++					</div>
++					<div class="leading-tight">
++						<div class="text-[17px] font-semibold tracking-wide text-white">CTC-ARCH</div>
++						<div class="text-[10px] font-medium uppercase tracking-[0.16em] text-white/45">
++							Concept to Creation
++						</div>
++					</div>
++				</div>
++			</div>
+ 
+-							<div>
+-								<Spinner className="size-5" />
+-							</div>
++			<div>
++				<div class="ctc-auth-brand-rule"></div>
++				<h2 class="ctc-auth-headline">The internal AI workspace for CTC-ARCH.</h2>
++				<p class="ctc-auth-sub">
++					One secure place for project teams, estimators and engineers to work with AI on
++					documents, specifications and client communication.
++				</p>
++
++				<div class="ctc-auth-points">
++					<div class="ctc-auth-point">
++						<span class="ctc-auth-point-mark"></span>
++						<span>Company-hosted AI, governed by CTC-ARCH IT.</span>
++					</div>
++					<div class="ctc-auth-point">
++						<span class="ctc-auth-point-mark"></span>
++						<span>Shared projects with owner, editor and viewer access.</span>
++					</div>
++					<div class="ctc-auth-point">
++						<span class="ctc-auth-point-mark"></span>
++						<span>Real-time collaboration on shared chats and project files.</span>
++					</div>
++				</div>
++			</div>
++
++			<div class="ctc-auth-foot">CTC-ARCH · Internal platform</div>
++		</aside>
++
++		<!-- Authentication panel -->
++		<main class="ctc-auth-panel" id="auth-container">
++			{#if ($config?.features.auth_trusted_header ?? false) || $config?.features.auth === false}
++				<div class="ctc-auth-form flex flex-col items-center text-center">
++					<div class="ctc-logo-plate size-14 mb-5 border border-gray-200 dark:border-gray-800">
++						<img
++							crossorigin="anonymous"
++							src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++							class="size-full object-contain"
++							alt="CTC-ARCH"
++						/>
++					</div>
++					<div class="ctc-auth-title">
++						{$i18n.t('Signing in to {{WEBUI_NAME}}', { WEBUI_NAME: $WEBUI_NAME })}
++					</div>
++					<div class="mt-4">
++						<Spinner className="size-5" />
++					</div>
++				</div>
++			{:else}
++				<div class="ctc-auth-form" id="auth-login-card">
++					<!-- Compact brand lockup for screens without the brand panel -->
++					<div class="ctc-auth-mobile-brand">
++						<div class="ctc-logo-plate size-10 border border-gray-200 dark:border-gray-800">
++							<img
++								id="ctc-arch-logo"
++								crossorigin="anonymous"
++								src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++								class="size-full object-contain"
++								alt="CTC-ARCH"
++							/>
++						</div>
++						<div class="leading-tight">
++							<div class="text-[14px] font-semibold tracking-wide">CTC-ARCH</div>
++							<div class="ctc-eyebrow">Enterprise AI Workspace</div>
+ 						</div>
+ 					</div>
+-				{:else}
+-					<div class="my-auto flex flex-col justify-center items-center">
+-						<div id="auth-login-card" class=" sm:max-w-md my-auto pb-10 w-full dark:text-gray-100">
+-							<div class="mb-7 flex flex-col items-center">
+-								<div
+-									class="flex size-32 items-center justify-center rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700"
+-								>
+-									<img
+-										id="ctc-arch-logo"
+-										crossorigin="anonymous"
+-										src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
+-										class="size-full object-contain"
+-										alt="CTC-ARCH logo"
+-									/>
+-								</div>
+-								<h1 class="mt-4 text-2xl font-medium">CTC-ARCH AI Workspace</h1>
+-								<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+-									Secure AI workspace for CTC-ARCH employees
+-								</p>
+-							</div>
+-							<form
+-								class=" flex flex-col justify-center"
+-								on:submit={(e) => {
+-									e.preventDefault();
+-									submitHandler();
+-								}}
+-							>
+-								<div class="mb-1">
+-									<div class=" text-2xl font-normal">
+-										{#if $config?.onboarding ?? false}
+-											{$i18n.t(`Get started with {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
+-										{:else if mode === 'ldap'}
+-											{$i18n.t(`Sign in to {{WEBUI_NAME}} with LDAP`, { WEBUI_NAME: $WEBUI_NAME })}
+-										{:else if mode === 'signin'}
+-											{$i18n.t(`Sign in to {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
+-										{:else}
+-											{$i18n.t(`Sign up to {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
+-										{/if}
++
++					<div class="hidden lg:block ctc-eyebrow mb-2">Enterprise AI Workspace</div>
++
++					<h1 class="ctc-auth-title">
++						{#if $config?.onboarding ?? false}
++							{$i18n.t(`Get started with {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
++						{:else if mode === 'ldap'}
++							{$i18n.t(`Sign in to {{WEBUI_NAME}} with LDAP`, { WEBUI_NAME: $WEBUI_NAME })}
++						{:else if mode === 'signin'}
++							{$i18n.t(`Sign in to {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
++						{:else}
++							{$i18n.t(`Sign up to {{WEBUI_NAME}}`, { WEBUI_NAME: $WEBUI_NAME })}
++						{/if}
++					</h1>
++
++					{#if $config?.onboarding ?? false}
++						<p class="ctc-auth-hint">
++							{$WEBUI_NAME}
++							{$i18n.t(
++								'does not make any external connections, and your data stays securely on your locally hosted server.'
++							)}
++						</p>
++					{:else}
++						<p class="ctc-auth-hint">Use your CTC-ARCH account to continue.</p>
++					{/if}
++
++					<form
++						class="mt-6 flex flex-col"
++						on:submit={(e) => {
++							e.preventDefault();
++							submitHandler();
++						}}
++					>
++						{#if $config?.features.enable_login_form || $config?.features.enable_ldap || form}
++							<div class="flex flex-col gap-3.5">
++								{#if mode === 'signup'}
++									<div>
++										<label for="name" class="ctc-label">{$i18n.t('Name')}</label>
++										<input
++											bind:value={name}
++											type="text"
++											id="name"
++											class="ctc-auth-input"
++											autocomplete="name"
++											placeholder={$i18n.t('Enter Your Full Name')}
++											required
++										/>
+ 									</div>
++								{/if}
+ 
+-									{#if $config?.onboarding ?? false}
+-										<div class="mt-1 text-xs font-normal text-gray-600 dark:text-gray-500">
+-											ⓘ {$WEBUI_NAME}
+-											{$i18n.t(
+-												'does not make any external connections, and your data stays securely on your locally hosted server.'
+-											)}
+-										</div>
+-									{/if}
++								{#if mode === 'ldap'}
++									<div>
++										<label for="username" class="ctc-label">{$i18n.t('Username')}</label>
++										<input
++											bind:value={ldapUsername}
++											type="text"
++											class="ctc-auth-input"
++											autocomplete="username"
++											name="username"
++											id="username"
++											placeholder={$i18n.t('Enter Your Username')}
++											required
++										/>
++									</div>
++								{:else}
++									<div>
++										<label for="email" class="ctc-label">{$i18n.t('Email')}</label>
++										<input
++											bind:value={email}
++											type="email"
++											id="email"
++											class="ctc-auth-input"
++											autocomplete="email"
++											name="email"
++											placeholder={$i18n.t('Enter Your Email')}
++											required
++										/>
++									</div>
++								{/if}
++
++								<div>
++									<label for="password" class="ctc-label">{$i18n.t('Password')}</label>
++									<SensitiveInput
++										bind:value={password}
++										type="password"
++										id="password"
++										outerClassName="ctc-auth-input flex items-center"
++										placeholder={$i18n.t('Enter Your Password')}
++										autocomplete={mode === 'signup' ? 'new-password' : 'current-password'}
++										name="password"
++										screenReader={true}
++										required
++										aria-required="true"
++									/>
+ 								</div>
+ 
+-								{#if $config?.features.enable_login_form || $config?.features.enable_ldap || form}
+-									<div class="flex flex-col mt-4">
+-										{#if mode === 'signup'}
+-											<div class="mb-2">
+-												<label for="name" class="text-sm font-normal text-left mb-1 block"
+-													>{$i18n.t('Name')}</label
+-												>
+-												<input
+-													bind:value={name}
+-													type="text"
+-													id="name"
+-													class="my-0.5 w-full text-sm outline-hidden bg-transparent placeholder:text-gray-300 dark:placeholder:text-gray-600"
+-													autocomplete="name"
+-													placeholder={$i18n.t('Enter Your Full Name')}
+-													required
+-												/>
+-											</div>
+-										{/if}
++								{#if mode === 'signup' && $config?.features?.enable_signup_password_confirmation}
++									<div>
++										<label for="confirm-password" class="ctc-label"
++											>{$i18n.t('Confirm Password')}</label
++										>
++										<SensitiveInput
++											bind:value={confirmPassword}
++											type="password"
++											id="confirm-password"
++											outerClassName="ctc-auth-input flex items-center"
++											placeholder={$i18n.t('Confirm Your Password')}
++											autocomplete="new-password"
++											name="confirm-password"
++											required
++										/>
++									</div>
++								{/if}
++							</div>
++						{/if}
+ 
+-										{#if mode === 'ldap'}
+-											<div class="mb-2">
+-												<label for="username" class="text-sm font-normal text-left mb-1 block"
+-													>{$i18n.t('Username')}</label
+-												>
+-												<input
+-													bind:value={ldapUsername}
+-													type="text"
+-													class="my-0.5 w-full text-sm outline-hidden bg-transparent placeholder:text-gray-300 dark:placeholder:text-gray-600"
+-													autocomplete="username"
+-													name="username"
+-													id="username"
+-													placeholder={$i18n.t('Enter Your Username')}
+-													required
+-												/>
+-											</div>
+-										{:else}
+-											<div class="mb-2">
+-												<label for="email" class="text-sm font-normal text-left mb-1 block"
+-													>{$i18n.t('Email')}</label
+-												>
+-												<input
+-													bind:value={email}
+-													type="email"
+-													id="email"
+-													class="my-0.5 w-full text-sm outline-hidden bg-transparent placeholder:text-gray-300 dark:placeholder:text-gray-600"
+-													autocomplete="email"
+-													name="email"
+-													placeholder={$i18n.t('Enter Your Email')}
+-													required
+-												/>
+-											</div>
++						<div class="mt-6">
++							{#if $config?.features.enable_login_form || $config?.features.enable_ldap || form}
++								{#if mode === 'ldap'}
++									<button class="ctc-auth-submit" type="submit" disabled={submitting}>
++										<span>{$i18n.t('Authenticate')}</span>
++										{#if submitting}
++											<Spinner className="size-4" />
+ 										{/if}
+-
+-										<div>
+-											<label for="password" class="text-sm font-normal text-left mb-1 block"
+-												>{$i18n.t('Password')}</label
+-											>
+-											<SensitiveInput
+-												bind:value={password}
+-												type="password"
+-												id="password"
+-												class="my-0.5 w-full text-sm outline-hidden bg-transparent placeholder:text-gray-300 dark:placeholder:text-gray-600"
+-												placeholder={$i18n.t('Enter Your Password')}
+-												autocomplete={mode === 'signup' ? 'new-password' : 'current-password'}
+-												name="password"
+-												screenReader={true}
+-												required
+-												aria-required="true"
+-											/>
+-										</div>
+-
+-										{#if mode === 'signup' && $config?.features?.enable_signup_password_confirmation}
+-											<div class="mt-2">
+-												<label
+-													for="confirm-password"
+-													class="text-sm font-normal text-left mb-1 block"
+-													>{$i18n.t('Confirm Password')}</label
+-												>
+-												<SensitiveInput
+-													bind:value={confirmPassword}
+-													type="password"
+-													id="confirm-password"
+-													class="my-0.5 w-full text-sm outline-hidden bg-transparent"
+-													placeholder={$i18n.t('Confirm Your Password')}
+-													autocomplete="new-password"
+-													name="confirm-password"
+-													required
+-												/>
+-											</div>
++									</button>
++								{:else}
++									<button class="ctc-auth-submit" type="submit" disabled={submitting}>
++										<span>
++											{mode === 'signin'
++												? $i18n.t('Sign in')
++												: ($config?.onboarding ?? false)
++													? $i18n.t('Create Admin Account')
++													: $i18n.t('Create Account')}
++										</span>
++										{#if submitting}
++											<Spinner className="size-4" />
+ 										{/if}
+-									</div>
+-								{/if}
+-								<div class="mt-5">
+-									{#if $config?.features.enable_login_form || $config?.features.enable_ldap || form}
+-										{#if mode === 'ldap'}
+-											<button
+-												class="bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5 disabled:opacity-50 flex justify-center"
+-												type="submit"
+-												disabled={submitting}
+-											>
+-												<div class="self-center">{$i18n.t('Authenticate')}</div>
++									</button>
++
++									{#if $config?.features.enable_signup && !($config?.onboarding ?? false)}
++										<div class="mt-4 text-center text-[13px] text-gray-500 dark:text-gray-400">
++											{mode === 'signin'
++												? $i18n.t("Don't have an account?")
++												: $i18n.t('Already have an account?')}
+ 
+-												{#if submitting}
+-													<div class="ml-1.5 self-center">
+-														<Spinner />
+-													</div>
+-												{/if}
+-											</button>
+-										{:else}
+ 											<button
+-												class="bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5 disabled:opacity-50 flex justify-center"
+-												type="submit"
+-												disabled={submitting}
++												class="font-medium text-gray-800 underline underline-offset-2 dark:text-gray-200"
++												type="button"
++												on:click={() => {
++													if (mode === 'signin') {
++														mode = 'signup';
++													} else {
++														mode = 'signin';
++													}
++												}}
+ 											>
+-												<div class="self-center">
+-													{mode === 'signin'
+-														? $i18n.t('Sign in')
+-														: ($config?.onboarding ?? false)
+-															? $i18n.t('Create Admin Account')
+-															: $i18n.t('Create Account')}
+-												</div>
+-
+-												{#if submitting}
+-													<div class="ml-1.5 self-center">
+-														<Spinner />
+-													</div>
+-												{/if}
++												{mode === 'signin' ? $i18n.t('Sign up') : $i18n.t('Sign in')}
+ 											</button>
+-
+-											{#if $config?.features.enable_signup && !($config?.onboarding ?? false)}
+-												<div class=" mt-4 text-sm text-center">
+-													{mode === 'signin'
+-														? $i18n.t("Don't have an account?")
+-														: $i18n.t('Already have an account?')}
+-
+-													<button
+-														class=" font-normal underline"
+-														type="button"
+-														on:click={() => {
+-															if (mode === 'signin') {
+-																mode = 'signup';
+-															} else {
+-																mode = 'signin';
+-															}
+-														}}
+-													>
+-														{mode === 'signin' ? $i18n.t('Sign up') : $i18n.t('Sign in')}
+-													</button>
+-												</div>
+-											{/if}
+-										{/if}
+-									{/if}
+-								</div>
+-							</form>
+-
+-							{#if Object.keys($config?.oauth?.providers ?? {}).length > 0}
+-								<div class="inline-flex items-center justify-center w-full">
+-									<hr class="w-32 h-px my-4 border-0 dark:bg-gray-100/10 bg-gray-700/10" />
+-									{#if $config?.features.enable_login_form || $config?.features.enable_ldap || form}
+-										<span
+-											class="px-3 text-sm font-normal text-gray-900 dark:text-white bg-transparent"
+-											>{$i18n.t('or')}</span
+-										>
+-									{/if}
+-
+-									<hr class="w-32 h-px my-4 border-0 dark:bg-gray-100/10 bg-gray-700/10" />
+-								</div>
+-								<div class="flex flex-col space-y-2">
+-									{#if $config?.oauth?.providers?.google}
+-										<button
+-											class="flex justify-center items-center bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5"
+-											on:click={() => {
+-												window.location.href = `${WEBUI_BASE_URL}/oauth/google/login`;
+-											}}
+-										>
+-											<svg
+-												xmlns="http://www.w3.org/2000/svg"
+-												viewBox="0 0 48 48"
+-												class="size-6 mr-3"
+-												aria-hidden="true"
+-											>
+-												<path
+-													fill="#EA4335"
+-													d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+-												/><path
+-													fill="#4285F4"
+-													d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+-												/><path
+-													fill="#FBBC05"
+-													d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+-												/><path
+-													fill="#34A853"
+-													d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+-												/><path fill="none" d="M0 0h48v48H0z" />
+-											</svg>
+-											<span>{$i18n.t('Continue with {{provider}}', { provider: 'Google' })}</span>
+-										</button>
+-									{/if}
+-									{#if $config?.oauth?.providers?.microsoft}
+-										<button
+-											class="flex justify-center items-center bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5"
+-											on:click={() => {
+-												window.location.href = `${WEBUI_BASE_URL}/oauth/microsoft/login`;
+-											}}
+-										>
+-											<svg
+-												xmlns="http://www.w3.org/2000/svg"
+-												viewBox="0 0 21 21"
+-												class="size-6 mr-3"
+-												aria-hidden="true"
+-											>
+-												<rect x="1" y="1" width="9" height="9" fill="#f25022" /><rect
+-													x="1"
+-													y="11"
+-													width="9"
+-													height="9"
+-													fill="#00a4ef"
+-												/><rect x="11" y="1" width="9" height="9" fill="#7fba00" /><rect
+-													x="11"
+-													y="11"
+-													width="9"
+-													height="9"
+-													fill="#ffb900"
+-												/>
+-											</svg>
+-											<span>{$i18n.t('Continue with {{provider}}', { provider: 'Microsoft' })}</span
+-											>
+-										</button>
+-									{/if}
+-									{#if $config?.oauth?.providers?.github}
+-										<button
+-											class="flex justify-center items-center bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5"
+-											on:click={() => {
+-												window.location.href = `${WEBUI_BASE_URL}/oauth/github/login`;
+-											}}
+-										>
+-											<svg
+-												xmlns="http://www.w3.org/2000/svg"
+-												viewBox="0 0 24 24"
+-												class="size-6 mr-3"
+-												aria-hidden="true"
+-											>
+-												<path
+-													fill="currentColor"
+-													d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.92 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57C20.565 21.795 24 17.31 24 12c0-6.63-5.37-12-12-12z"
+-												/>
+-											</svg>
+-											<span>{$i18n.t('Continue with {{provider}}', { provider: 'GitHub' })}</span>
+-										</button>
+-									{/if}
+-									{#if $config?.oauth?.providers?.oidc}
+-										<button
+-											class="flex justify-center items-center bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5"
+-											on:click={() => {
+-												window.location.href = `${WEBUI_BASE_URL}/oauth/oidc/login`;
+-											}}
+-										>
+-											<svg
+-												xmlns="http://www.w3.org/2000/svg"
+-												fill="none"
+-												viewBox="0 0 24 24"
+-												stroke-width="1.5"
+-												stroke="currentColor"
+-												class="size-6 mr-3"
+-												aria-hidden="true"
+-											>
+-												<path
+-													stroke-linecap="round"
+-													stroke-linejoin="round"
+-													d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z"
+-												/>
+-											</svg>
+-
+-											<span
+-												>{$i18n.t('Continue with {{provider}}', {
+-													provider: $config?.oauth?.providers?.oidc ?? 'SSO'
+-												})}</span
+-											>
+-										</button>
+-									{/if}
+-									{#if $config?.oauth?.providers?.feishu}
+-										<button
+-											class="flex justify-center items-center bg-gray-700/5 hover:bg-gray-700/10 dark:bg-gray-100/5 dark:hover:bg-gray-100/10 dark:text-gray-300 dark:hover:text-white transition w-full rounded-full font-normal text-sm py-2.5"
+-											on:click={() => {
+-												window.location.href = `${WEBUI_BASE_URL}/oauth/feishu/login`;
+-											}}
+-										>
+-											<span>{$i18n.t('Continue with {{provider}}', { provider: 'Feishu' })}</span>
+-										</button>
++										</div>
+ 									{/if}
+-								</div>
++								{/if}
+ 							{/if}
++						</div>
++					</form>
+ 
+-							{#if $config?.features.enable_ldap && $config?.features.enable_login_form}
+-								<div class="mt-2">
+-									<button
+-										class="flex justify-center items-center text-xs w-full text-center underline"
+-										type="button"
+-										on:click={() => {
+-											if (mode === 'ldap')
+-												mode = ($config?.onboarding ?? false) ? 'signup' : 'signin';
+-											else mode = 'ldap';
+-										}}
++					{#if Object.keys($config?.oauth?.providers ?? {}).length > 0}
++						{#if $config?.features.enable_login_form || $config?.features.enable_ldap || form}
++							<div class="ctc-auth-separator">{$i18n.t('or')}</div>
++						{:else}
++							<div class="mt-6"></div>
++						{/if}
++
++						<div class="flex flex-col gap-2">
++							{#if $config?.oauth?.providers?.google}
++								<button
++									class="ctc-auth-oauth"
++									on:click={() => {
++										window.location.href = `${WEBUI_BASE_URL}/oauth/google/login`;
++									}}
++								>
++									<svg
++										xmlns="http://www.w3.org/2000/svg"
++										viewBox="0 0 48 48"
++										class="size-5"
++										aria-hidden="true"
+ 									>
+-										<span
+-											>{mode === 'ldap'
+-												? $i18n.t('Continue with Email')
+-												: $i18n.t('Continue with LDAP')}</span
+-										>
+-									</button>
+-								</div>
++										<path
++											fill="#EA4335"
++											d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
++										/><path
++											fill="#4285F4"
++											d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
++										/><path
++											fill="#FBBC05"
++											d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
++										/><path
++											fill="#34A853"
++											d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
++										/><path fill="none" d="M0 0h48v48H0z" />
++									</svg>
++									<span>{$i18n.t('Continue with {{provider}}', { provider: 'Google' })}</span>
++								</button>
++							{/if}
++							{#if $config?.oauth?.providers?.microsoft}
++								<button
++									class="ctc-auth-oauth"
++									on:click={() => {
++										window.location.href = `${WEBUI_BASE_URL}/oauth/microsoft/login`;
++									}}
++								>
++									<svg
++										xmlns="http://www.w3.org/2000/svg"
++										viewBox="0 0 21 21"
++										class="size-5"
++										aria-hidden="true"
++									>
++										<rect x="1" y="1" width="9" height="9" fill="#f25022" /><rect
++											x="1"
++											y="11"
++											width="9"
++											height="9"
++											fill="#00a4ef"
++										/><rect x="11" y="1" width="9" height="9" fill="#7fba00" /><rect
++											x="11"
++											y="11"
++											width="9"
++											height="9"
++											fill="#ffb900"
++										/>
++									</svg>
++									<span>{$i18n.t('Continue with {{provider}}', { provider: 'Microsoft' })}</span>
++								</button>
++							{/if}
++							{#if $config?.oauth?.providers?.github}
++								<button
++									class="ctc-auth-oauth"
++									on:click={() => {
++										window.location.href = `${WEBUI_BASE_URL}/oauth/github/login`;
++									}}
++								>
++									<svg
++										xmlns="http://www.w3.org/2000/svg"
++										viewBox="0 0 24 24"
++										class="size-5"
++										aria-hidden="true"
++									>
++										<path
++											fill="currentColor"
++											d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.92 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57C20.565 21.795 24 17.31 24 12c0-6.63-5.37-12-12-12z"
++										/>
++									</svg>
++									<span>{$i18n.t('Continue with {{provider}}', { provider: 'GitHub' })}</span>
++								</button>
++							{/if}
++							{#if $config?.oauth?.providers?.oidc}
++								<button
++									class="ctc-auth-oauth"
++									on:click={() => {
++										window.location.href = `${WEBUI_BASE_URL}/oauth/oidc/login`;
++									}}
++								>
++									<svg
++										xmlns="http://www.w3.org/2000/svg"
++										fill="none"
++										viewBox="0 0 24 24"
++										stroke-width="1.5"
++										stroke="currentColor"
++										class="size-5"
++										aria-hidden="true"
++									>
++										<path
++											stroke-linecap="round"
++											stroke-linejoin="round"
++											d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z"
++										/>
++									</svg>
++
++									<span
++										>{$i18n.t('Continue with {{provider}}', {
++											provider: $config?.oauth?.providers?.oidc ?? 'SSO'
++										})}</span
++									>
++								</button>
++							{/if}
++							{#if $config?.oauth?.providers?.feishu}
++								<button
++									class="ctc-auth-oauth"
++									on:click={() => {
++										window.location.href = `${WEBUI_BASE_URL}/oauth/feishu/login`;
++									}}
++								>
++									<span>{$i18n.t('Continue with {{provider}}', { provider: 'Feishu' })}</span>
++								</button>
+ 							{/if}
+ 						</div>
+-						{#if $config?.metadata?.login_footer}
+-							<div class="max-w-3xl mx-auto">
+-								<div class="mt-2 text-[0.7rem] text-gray-500 dark:text-gray-400 marked">
+-									{@html DOMPurify.sanitize(marked($config?.metadata?.login_footer))}
+-								</div>
+-							</div>
+-						{/if}
+-					</div>
+-				{/if}
+-			</div>
+-		</div>
++					{/if}
++
++					{#if $config?.features.enable_ldap && $config?.features.enable_login_form}
++						<div class="mt-4 text-center">
++							<button
++								class="text-xs text-gray-500 underline underline-offset-2 dark:text-gray-400"
++								type="button"
++								on:click={() => {
++									if (mode === 'ldap') mode = ($config?.onboarding ?? false) ? 'signup' : 'signin';
++									else mode = 'ldap';
++								}}
++							>
++								{mode === 'ldap' ? $i18n.t('Continue with Email') : $i18n.t('Continue with LDAP')}
++							</button>
++						</div>
++					{/if}
+ 
+-		<div class="fixed bottom-5 left-0 right-0 z-40 text-center text-[0.7rem] text-gray-400 dark:text-gray-600">
+-			<span>Powered by Open WebUI</span>
+-			</div>
++					{#if $config?.metadata?.login_footer}
++						<div class="marked mt-6 text-[0.7rem] text-gray-500 dark:text-gray-400">
++							{@html DOMPurify.sanitize(marked($config?.metadata?.login_footer))}
++						</div>
++					{/if}
++
++					<div
++						class="mt-8 border-t border-gray-100 pt-4 text-[0.68rem] text-gray-400 dark:border-gray-850 dark:text-gray-600"
++					>
++						CTC-ARCH internal use only · Powered by Open WebUI
++					</div>
++				</div>
++			{/if}
++		</main>
+ 	{/if}
+ </div>

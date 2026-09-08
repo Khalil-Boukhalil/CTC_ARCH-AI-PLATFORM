@@ -1,0 +1,1771 @@
+/* ==========================================================================
+   CTC-ARCH design system
+   --------------------------------------------------------------------------
+   Single source of truth for the CTC-ARCH visual language inside the
+   customized Open WebUI frontend.
+
+   It is imported once from `src/routes/+layout.svelte`, after Tailwind and
+   after upstream `app.css`, so everything here is a deliberate, auditable
+   override that sits on top of unmodified upstream styling.
+
+   Structure
+     1. Brand tokens
+     2. Neutral ramp (retunes every upstream `gray-*` utility at once)
+     3. Accent ramp (retunes upstream `blue-*` focus/interaction colours)
+     4. Base surfaces, focus, scrollbars, selection
+     5. Application shell (sidebar, navbar, chat, composer)
+     6. CTC-ARCH components (login, welcome, collaboration)
+     7. States (loading, empty, error) and microinteractions
+
+   No JavaScript, no webfonts beyond the Inter/Vazirmatn files already bundled
+   upstream, no blur-heavy or continuously animating effects.
+   ========================================================================== */
+
+/* -----------------------------------------------------------------------
+   1. Brand tokens
+   ----------------------------------------------------------------------- */
+
+:root {
+	/* Identity — taken from the CTC-ARCH administrator workspace palette. */
+	--ctc-ink: #142a3d;
+	--ctc-ink-deep: #0b1721;
+	--ctc-ink-soft: #22405a;
+	--ctc-accent: #1f5f8b;
+	--ctc-accent-strong: #17496b;
+	--ctc-accent-tint: rgba(31, 95, 139, 0.1);
+	--ctc-gold: #c8962e;
+	--ctc-gold-soft: #e2b45f;
+	--ctc-gold-tint: rgba(200, 150, 46, 0.14);
+
+	/* Semantic surfaces (light). */
+	--ctc-surface: #ffffff;
+	--ctc-surface-sunken: #f4f6f8;
+	--ctc-surface-raised: #ffffff;
+	--ctc-line: rgba(20, 42, 61, 0.1);
+	--ctc-line-strong: rgba(20, 42, 61, 0.18);
+	--ctc-text: #16232f;
+	--ctc-text-muted: #5c6b7a;
+	--ctc-text-faint: #8494a3;
+
+	/* Status. */
+	--ctc-positive: #2f7d5d;
+	--ctc-warning: #b07414;
+	--ctc-danger: #b03636;
+
+	/* Radius — premium, not pill-shaped. */
+	--ctc-radius-xs: 4px;
+	--ctc-radius-sm: 6px;
+	--ctc-radius-md: 10px;
+	--ctc-radius-lg: 14px;
+	--ctc-radius-xl: 20px;
+
+	/* Spacing scale. */
+	--ctc-space-1: 4px;
+	--ctc-space-2: 8px;
+	--ctc-space-3: 12px;
+	--ctc-space-4: 16px;
+	--ctc-space-5: 24px;
+	--ctc-space-6: 32px;
+	--ctc-space-7: 48px;
+
+	/* Elevation — restrained, used only where depth clarifies layering. */
+	--ctc-shadow-xs: 0 1px 2px rgba(11, 23, 33, 0.06);
+	--ctc-shadow-sm: 0 1px 3px rgba(11, 23, 33, 0.07), 0 1px 2px rgba(11, 23, 33, 0.04);
+	--ctc-shadow-md: 0 4px 14px rgba(11, 23, 33, 0.08), 0 1px 3px rgba(11, 23, 33, 0.05);
+	--ctc-shadow-lg: 0 12px 32px rgba(11, 23, 33, 0.12), 0 2px 6px rgba(11, 23, 33, 0.06);
+
+	/* Motion — short and purposeful. */
+	--ctc-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+	--ctc-duration-fast: 110ms;
+	--ctc-duration: 170ms;
+
+	/* Typography. Inter ships with upstream; the display stack echoes the
+	   serif CTC-ARCH wordmark without loading an extra font file. */
+	--ctc-font-display: 'Inter', ui-serif, Georgia, 'Times New Roman', serif;
+	--ctc-font-serif: ui-serif, Georgia, 'Times New Roman', serif;
+	--ctc-tracking-eyebrow: 0.16em;
+}
+
+.dark {
+	--ctc-surface: #141b22;
+	--ctc-surface-sunken: #0f151b;
+	--ctc-surface-raised: #19222b;
+	--ctc-line: rgba(255, 255, 255, 0.09);
+	--ctc-line-strong: rgba(255, 255, 255, 0.16);
+	--ctc-text: #e7ecf1;
+	--ctc-text-muted: #9aa8b6;
+	--ctc-text-faint: #71808f;
+	--ctc-accent: #62a3cf;
+	--ctc-accent-strong: #8bbfe2;
+	--ctc-accent-tint: rgba(98, 163, 207, 0.16);
+	--ctc-gold: #d9ab53;
+	--ctc-gold-tint: rgba(217, 171, 83, 0.16);
+	--ctc-positive: #5cbf95;
+	--ctc-warning: #d6a44a;
+	--ctc-danger: #e08383;
+	--ctc-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+	--ctc-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+	--ctc-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+	--ctc-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* -----------------------------------------------------------------------
+   2. Neutral ramp
+   Upstream's ramp is fully desaturated. Re-tuning these custom properties
+   gives every existing `gray-*` utility a cool architectural graphite cast
+   in one place, with no markup churn and no extra CSS weight.
+   ----------------------------------------------------------------------- */
+
+:root {
+	--color-gray-50: oklch(0.981 0.0035 250);
+	--color-gray-100: oklch(0.955 0.005 250);
+	--color-gray-200: oklch(0.922 0.006 250);
+	--color-gray-300: oklch(0.862 0.008 250);
+	--color-gray-400: oklch(0.755 0.011 250);
+	--color-gray-500: oklch(0.638 0.014 251);
+	--color-gray-600: oklch(0.508 0.018 252);
+	--color-gray-700: oklch(0.408 0.022 254);
+	--color-gray-800: oklch(0.303 0.024 256);
+	--color-gray-850: oklch(0.253 0.025 256);
+	--color-gray-900: oklch(0.198 0.025 257);
+	--color-gray-950: oklch(0.149 0.023 258);
+}
+
+/* -----------------------------------------------------------------------
+   3. Accent ramp
+   Upstream uses `blue-*` for focus rings, checkboxes and links. Aligning
+   those tokens keeps the accent purposeful instead of introducing a second
+   competing blue.
+   ----------------------------------------------------------------------- */
+
+:root {
+	--color-blue-50: oklch(0.968 0.014 236);
+	--color-blue-100: oklch(0.934 0.028 236);
+	--color-blue-200: oklch(0.878 0.048 238);
+	--color-blue-300: oklch(0.794 0.073 240);
+	--color-blue-400: oklch(0.681 0.094 242);
+	--color-blue-500: oklch(0.578 0.098 244);
+	--color-blue-600: oklch(0.494 0.093 245);
+	--color-blue-700: oklch(0.418 0.081 246);
+	--color-blue-800: oklch(0.354 0.066 247);
+	--color-blue-900: oklch(0.302 0.052 248);
+}
+
+/* -----------------------------------------------------------------------
+   4. Base surfaces, focus, scrollbars, selection
+   ----------------------------------------------------------------------- */
+
+body {
+	background-color: var(--ctc-surface-sunken);
+	color: var(--ctc-text);
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	font-feature-settings: 'cv05' 1, 'ss01' 1;
+}
+
+/* A single, consistent focus treatment across the whole product. */
+/* `:where()` keeps this at zero specificity for its arguments, so any upstream
+   focus style still wins. The outline follows each element's own radius. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+	outline: 2px solid var(--ctc-accent);
+	outline-offset: 2px;
+}
+
+::selection {
+	background: var(--ctc-accent-tint);
+	color: inherit;
+}
+
+/* Quiet, thin scrollbars — the app scrolls a lot. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--ctc-line-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+	background-color: var(--ctc-line-strong);
+	border: 3px solid transparent;
+	background-clip: content-box;
+	border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background-color: var(--ctc-text-faint);
+}
+
+/* -----------------------------------------------------------------------
+   5. Application shell
+   ----------------------------------------------------------------------- */
+
+/* --- Sidebar ----------------------------------------------------------- */
+
+#sidebar {
+	background-color: var(--ctc-surface-sunken);
+	backdrop-filter: none;
+}
+
+.dark #sidebar {
+	background-color: var(--ctc-surface-sunken);
+}
+
+#sidebar > div {
+	border-inline-end: 1px solid var(--ctc-line);
+}
+
+/* Brand lockup in the sidebar header. */
+#sidebar-webui-name {
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	color: var(--ctc-text);
+}
+
+.ctc-sidebar-brand {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	line-height: 1.1;
+}
+
+/* Sized to fit the descriptor on one line at the default sidebar width. */
+.ctc-sidebar-brand-sub {
+	margin-top: 1px;
+	font-size: 9px;
+	font-weight: 500;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--ctc-text-faint);
+}
+
+/* Grouping label above a navigation block. */
+.ctc-nav-label {
+	margin: 10px 0 3px;
+	padding-inline: 11px;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: var(--ctc-tracking-eyebrow);
+	text-transform: uppercase;
+	color: var(--ctc-text-faint);
+}
+
+/* Selected navigation state: a calm surface plus a gold edge marker. */
+#sidebar a[aria-current='page'],
+#sidebar .ctc-nav-item[data-active='true'] {
+	position: relative;
+	background-color: rgba(20, 42, 61, 0.055);
+	font-weight: 500;
+	color: var(--ctc-text);
+}
+
+.dark #sidebar a[aria-current='page'],
+.dark #sidebar .ctc-nav-item[data-active='true'] {
+	background-color: rgba(255, 255, 255, 0.06);
+}
+
+#sidebar a[aria-current='page']::before,
+#sidebar .ctc-nav-item[data-active='true']::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: -1px;
+	top: 50%;
+	height: 16px;
+	width: 2px;
+	transform: translateY(-50%);
+	border-radius: 999px;
+	background: var(--ctc-gold);
+}
+
+#sidebar a,
+#sidebar button {
+	transition:
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+/* --- Chat surface ------------------------------------------------------ */
+
+#messages-container {
+	scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#messages-container {
+		scroll-behavior: auto;
+	}
+}
+
+/* Employee message: a defined but quiet surface, on the shared radius scale
+   rather than upstream's pill shape. */
+.chat-user .rounded-3xl {
+	border-radius: var(--ctc-radius-lg);
+}
+
+.chat-user .rounded-3xl.bg-gray-50 {
+	border: 1px solid var(--ctc-line);
+}
+
+/* Assistant replies stay borderless so long answers read like a document. */
+.chat-assistant {
+	line-height: 1.65;
+}
+
+/* --- Composer ---------------------------------------------------------- */
+
+#message-input-container {
+	border-radius: var(--ctc-radius-xl);
+	border-color: var(--ctc-line);
+	background-color: var(--ctc-surface-raised);
+	box-shadow: var(--ctc-shadow-md);
+	backdrop-filter: none;
+	transition:
+		border-color var(--ctc-duration) var(--ctc-ease),
+		box-shadow var(--ctc-duration) var(--ctc-ease);
+}
+
+#message-input-container:hover {
+	border-color: var(--ctc-line-strong);
+}
+
+#message-input-container:focus-within {
+	border-color: var(--ctc-accent);
+	box-shadow:
+		var(--ctc-shadow-md),
+		0 0 0 3px var(--ctc-accent-tint);
+}
+
+#chat-input {
+	line-height: 1.6;
+}
+
+/* -----------------------------------------------------------------------
+   6. CTC-ARCH components
+   ----------------------------------------------------------------------- */
+
+/* --- Shared primitives ------------------------------------------------- */
+
+.ctc-eyebrow {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: var(--ctc-tracking-eyebrow);
+	text-transform: uppercase;
+	color: var(--ctc-text-faint);
+}
+
+.ctc-card {
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-lg);
+	background: var(--ctc-surface-raised);
+	box-shadow: var(--ctc-shadow-xs);
+}
+
+.ctc-panel {
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-lg);
+	background: var(--ctc-surface);
+}
+
+.ctc-divider {
+	height: 1px;
+	border: 0;
+	background: var(--ctc-line);
+}
+
+.ctc-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	border: 1px solid transparent;
+	border-radius: var(--ctc-radius-md);
+	padding: 8px 14px;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+	cursor: pointer;
+	transition:
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		border-color var(--ctc-duration-fast) var(--ctc-ease),
+		color var(--ctc-duration-fast) var(--ctc-ease),
+		transform var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-btn:active:not(:disabled) {
+	transform: translateY(0.5px);
+}
+
+.ctc-btn:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+
+.ctc-btn-primary {
+	background: var(--ctc-ink);
+	color: #fff;
+}
+
+.ctc-btn-primary:hover:not(:disabled) {
+	background: var(--ctc-ink-soft);
+}
+
+.dark .ctc-btn-primary {
+	background: #e7ecf1;
+	color: var(--ctc-ink-deep);
+}
+
+.dark .ctc-btn-primary:hover:not(:disabled) {
+	background: #ffffff;
+}
+
+.ctc-btn-secondary {
+	border-color: var(--ctc-line-strong);
+	background: transparent;
+	color: var(--ctc-text);
+}
+
+.ctc-btn-secondary:hover:not(:disabled) {
+	background: rgba(20, 42, 61, 0.045);
+}
+
+.dark .ctc-btn-secondary:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.ctc-btn-ghost {
+	background: transparent;
+	color: var(--ctc-text-muted);
+	padding: 6px 10px;
+}
+
+.ctc-btn-ghost:hover:not(:disabled) {
+	background: rgba(20, 42, 61, 0.05);
+	color: var(--ctc-text);
+}
+
+.dark .ctc-btn-ghost:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.ctc-btn-danger {
+	background: transparent;
+	color: var(--ctc-danger);
+}
+
+.ctc-btn-danger:hover:not(:disabled) {
+	background: rgba(176, 54, 54, 0.1);
+}
+
+.ctc-field {
+	width: 100%;
+	border: 1px solid var(--ctc-line-strong);
+	border-radius: var(--ctc-radius-md);
+	background: var(--ctc-surface);
+	padding: 9px 12px;
+	font-size: 13px;
+	color: var(--ctc-text);
+	transition:
+		border-color var(--ctc-duration-fast) var(--ctc-ease),
+		box-shadow var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-field::placeholder {
+	color: var(--ctc-text-faint);
+}
+
+.ctc-field:focus {
+	outline: none;
+	border-color: var(--ctc-accent);
+	box-shadow: 0 0 0 3px var(--ctc-accent-tint);
+}
+
+.ctc-label {
+	display: block;
+	margin-bottom: 5px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	border: 1px solid var(--ctc-line);
+	border-radius: 999px;
+	padding: 2px 8px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.6;
+	color: var(--ctc-text-muted);
+	white-space: nowrap;
+}
+
+.ctc-badge-accent {
+	border-color: transparent;
+	background: var(--ctc-accent-tint);
+	color: var(--ctc-accent-strong);
+}
+
+.dark .ctc-badge-accent {
+	color: var(--ctc-accent-strong);
+}
+
+.ctc-badge-gold {
+	border-color: transparent;
+	background: var(--ctc-gold-tint);
+	color: #8a6410;
+}
+
+.dark .ctc-badge-gold {
+	color: var(--ctc-gold-soft);
+}
+
+/* Unread counter. */
+.ctc-count {
+	display: inline-flex;
+	min-width: 18px;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background: var(--ctc-accent);
+	padding: 0 5px;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 18px;
+	color: #fff;
+}
+
+.ctc-count-alert {
+	background: var(--ctc-danger);
+}
+
+/* Member / presence avatar. */
+.ctc-avatar {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	flex: none;
+	border-radius: 999px;
+	background: var(--ctc-ink);
+	color: #fff;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	box-shadow: 0 0 0 2px var(--ctc-surface);
+}
+
+.dark .ctc-avatar {
+	background: var(--ctc-ink-soft);
+	box-shadow: 0 0 0 2px var(--ctc-surface);
+}
+
+.ctc-avatar-online {
+	position: relative;
+}
+
+.ctc-avatar-online::after {
+	content: '';
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	background: var(--ctc-positive);
+	box-shadow: 0 0 0 2px var(--ctc-surface);
+}
+
+/* The CTC-ARCH wordmark always sits on a white plate, in both themes. */
+.ctc-logo-plate {
+	display: grid;
+	place-items: center;
+	border-radius: var(--ctc-radius-md);
+	background: #fff;
+	padding: 4px;
+}
+
+/* --- Login ------------------------------------------------------------- */
+
+.ctc-auth {
+	position: relative;
+	display: grid;
+	min-height: 100vh;
+	min-height: 100dvh;
+	grid-template-columns: 1fr;
+	background: var(--ctc-surface);
+}
+
+@media (min-width: 1024px) {
+	.ctc-auth {
+		grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+	}
+}
+
+/* Brand panel: deep ink with a faint architectural drafting grid drawn in
+   CSS. No images, no video, no blur. */
+.ctc-auth-brand {
+	position: relative;
+	display: none;
+	flex-direction: column;
+	justify-content: space-between;
+	overflow: hidden;
+	padding: 48px;
+	color: #eef3f7;
+	background:
+		radial-gradient(120% 90% at 12% 6%, rgba(31, 95, 139, 0.4) 0%, rgba(20, 42, 61, 0) 58%),
+		linear-gradient(160deg, #16303f 0%, #142a3d 45%, #0b1721 100%);
+}
+
+@media (min-width: 1024px) {
+	.ctc-auth-brand {
+		display: flex;
+	}
+}
+
+.ctc-auth-brand::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-image:
+		linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+	background-size: 72px 72px;
+	mask-image: radial-gradient(120% 100% at 20% 10%, #000 0%, transparent 72%);
+	pointer-events: none;
+}
+
+.ctc-auth-brand > * {
+	position: relative;
+}
+
+.ctc-auth-brand-rule {
+	width: 56px;
+	height: 2px;
+	background: var(--ctc-gold);
+	border-radius: 999px;
+}
+
+.ctc-auth-headline {
+	margin-top: 20px;
+	max-width: 22ch;
+	font-family: var(--ctc-font-serif);
+	font-size: clamp(2rem, 2.6vw, 2.85rem);
+	font-weight: 400;
+	line-height: 1.12;
+	letter-spacing: -0.01em;
+	color: #ffffff;
+}
+
+.ctc-auth-sub {
+	margin-top: 16px;
+	max-width: 44ch;
+	font-size: 14px;
+	line-height: 1.65;
+	color: rgba(238, 243, 247, 0.72);
+}
+
+.ctc-auth-points {
+	margin-top: 28px;
+	display: grid;
+	gap: 10px;
+	max-width: 40ch;
+}
+
+.ctc-auth-point {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	font-size: 13px;
+	line-height: 1.55;
+	color: rgba(238, 243, 247, 0.82);
+}
+
+.ctc-auth-point-mark {
+	margin-top: 7px;
+	width: 5px;
+	height: 5px;
+	flex: none;
+	border-radius: 999px;
+	background: var(--ctc-gold);
+}
+
+.ctc-auth-foot {
+	font-size: 11px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: rgba(238, 243, 247, 0.42);
+}
+
+/* Form panel. */
+.ctc-auth-panel {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	padding: 32px 24px;
+	background: var(--ctc-surface);
+}
+
+@media (min-width: 640px) {
+	.ctc-auth-panel {
+		padding: 40px;
+	}
+}
+
+.ctc-auth-form {
+	width: 100%;
+	max-width: 380px;
+	margin: 0 auto;
+	text-align: start;
+}
+
+.ctc-auth-mobile-brand {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 28px;
+}
+
+@media (min-width: 1024px) {
+	.ctc-auth-mobile-brand {
+		display: none;
+	}
+}
+
+.ctc-auth-title {
+	font-size: 22px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--ctc-text);
+}
+
+.ctc-auth-hint {
+	margin-top: 6px;
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-auth-input {
+	width: 100%;
+	border: 1px solid var(--ctc-line-strong);
+	border-radius: var(--ctc-radius-md);
+	background: var(--ctc-surface);
+	padding: 10px 12px;
+	font-size: 14px;
+	color: var(--ctc-text);
+	transition:
+		border-color var(--ctc-duration-fast) var(--ctc-ease),
+		box-shadow var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-auth-input::placeholder {
+	color: var(--ctc-text-faint);
+}
+
+.ctc-auth-input:focus,
+.ctc-auth-input:focus-within {
+	outline: none;
+	border-color: var(--ctc-accent);
+	box-shadow: 0 0 0 3px var(--ctc-accent-tint);
+}
+
+/* When the reveal control is present the wrapper carries the field chrome. */
+.ctc-auth-input input:focus-visible,
+.ctc-auth-input button:focus-visible {
+	outline: none;
+}
+
+.ctc-auth-input input {
+	min-width: 0;
+}
+
+.ctc-auth-submit {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	border-radius: var(--ctc-radius-md);
+	background: var(--ctc-ink);
+	padding: 11px 16px;
+	font-size: 14px;
+	font-weight: 500;
+	color: #fff;
+	transition:
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		transform var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-auth-submit:hover:not(:disabled) {
+	background: var(--ctc-ink-soft);
+}
+
+.ctc-auth-submit:active:not(:disabled) {
+	transform: translateY(0.5px);
+}
+
+.ctc-auth-submit:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.dark .ctc-auth-submit {
+	background: #e7ecf1;
+	color: var(--ctc-ink-deep);
+}
+
+.dark .ctc-auth-submit:hover:not(:disabled) {
+	background: #ffffff;
+}
+
+.ctc-auth-oauth {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	border: 1px solid var(--ctc-line-strong);
+	border-radius: var(--ctc-radius-md);
+	padding: 10px 16px;
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--ctc-text);
+	background: transparent;
+	transition: background-color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-auth-oauth:hover {
+	background: rgba(20, 42, 61, 0.045);
+}
+
+.dark .ctc-auth-oauth:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.ctc-auth-separator {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 20px 0;
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ctc-text-faint);
+}
+
+.ctc-auth-separator::before,
+.ctc-auth-separator::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: var(--ctc-line);
+}
+
+/* --- Welcome / empty chat --------------------------------------------- */
+
+.ctc-welcome-title {
+	font-family: var(--ctc-font-serif);
+	font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+	font-weight: 400;
+	letter-spacing: -0.01em;
+	color: var(--ctc-text);
+}
+
+.ctc-welcome-sub {
+	margin-top: 6px;
+	font-size: 14px;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-suggestions {
+	display: grid;
+	gap: 8px;
+	grid-template-columns: 1fr;
+	text-align: start;
+}
+
+@media (min-width: 640px) {
+	.ctc-suggestions {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+.ctc-suggestion {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-md);
+	background: var(--ctc-surface);
+	padding: 11px 13px;
+	text-align: start;
+	transition:
+		border-color var(--ctc-duration-fast) var(--ctc-ease),
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		transform var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-suggestion:hover {
+	border-color: var(--ctc-line-strong);
+	background: var(--ctc-surface-raised);
+	transform: translateY(-1px);
+}
+
+.ctc-suggestion:active {
+	transform: translateY(0);
+}
+
+.ctc-suggestion-icon {
+	margin-top: 1px;
+	flex: none;
+	color: var(--ctc-text-faint);
+}
+
+.ctc-suggestion-title {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--ctc-text);
+}
+
+.ctc-suggestion-desc {
+	margin-top: 2px;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--ctc-text-muted);
+}
+
+/* --- Collaboration workspace ------------------------------------------- */
+
+.ctc-collab {
+	display: flex;
+	height: 100%;
+	min-height: 0;
+	flex-direction: column;
+	background: var(--ctc-surface);
+	color: var(--ctc-text);
+}
+
+.ctc-collab-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	border-bottom: 1px solid var(--ctc-line);
+	padding: 12px 20px;
+	background: var(--ctc-surface);
+}
+
+.ctc-collab-title {
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+}
+
+.ctc-collab-body {
+	display: grid;
+	min-height: 0;
+	flex: 1;
+	grid-template-columns: 1fr;
+}
+
+@media (min-width: 1024px) {
+	.ctc-collab-body {
+		grid-template-columns: 264px minmax(0, 1fr);
+	}
+}
+
+@media (min-width: 1440px) {
+	.ctc-collab-body {
+		grid-template-columns: 288px minmax(0, 1fr);
+	}
+}
+
+.ctc-collab-rail {
+	min-height: 0;
+	flex-direction: column;
+	border-inline-end: 1px solid var(--ctc-line);
+	background: var(--ctc-surface-sunken);
+}
+
+@media (max-width: 1023px) {
+	.ctc-collab-rail {
+		border-inline-end: 0;
+		border-bottom: 1px solid var(--ctc-line);
+		max-height: 40vh;
+	}
+}
+
+.ctc-rail-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 14px 14px 8px;
+}
+
+.ctc-rail-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 0 8px 12px;
+}
+
+/* Project entry in the rail. */
+.ctc-project {
+	position: relative;
+	display: block;
+	width: 100%;
+	border: 1px solid transparent;
+	border-radius: var(--ctc-radius-md);
+	padding: 9px 11px;
+	margin-bottom: 2px;
+	text-align: start;
+	transition:
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		border-color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-project:hover {
+	background: rgba(20, 42, 61, 0.045);
+}
+
+.dark .ctc-project:hover {
+	background: rgba(255, 255, 255, 0.05);
+}
+
+.ctc-project[data-active='true'] {
+	background: var(--ctc-surface);
+	border-color: var(--ctc-line);
+	box-shadow: var(--ctc-shadow-xs);
+}
+
+.ctc-project[data-active='true']::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: -8px;
+	top: 50%;
+	height: 18px;
+	width: 2px;
+	transform: translateY(-50%);
+	border-radius: 999px;
+	background: var(--ctc-gold);
+}
+
+.ctc-project-name {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--ctc-text);
+}
+
+.ctc-project-meta {
+	margin-top: 3px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-project-meta-dot {
+	width: 3px;
+	height: 3px;
+	border-radius: 999px;
+	background: var(--ctc-text-faint);
+}
+
+/* Project header. */
+.ctc-project-header {
+	border-bottom: 1px solid var(--ctc-line);
+	padding: 16px 20px 0;
+	background: var(--ctc-surface);
+}
+
+.ctc-project-heading {
+	font-size: 19px;
+	font-weight: 600;
+	letter-spacing: -0.012em;
+	color: var(--ctc-text);
+}
+
+/* Tab navigation inside a project. */
+.ctc-tabs {
+	display: flex;
+	gap: 2px;
+	margin-top: 14px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.ctc-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.ctc-tab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	border: 0;
+	background: transparent;
+	padding: 8px 12px 10px;
+	font-size: 13px;
+	font-weight: 500;
+	white-space: nowrap;
+	color: var(--ctc-text-muted);
+	transition: color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-tab:hover {
+	color: var(--ctc-text);
+}
+
+.ctc-tab[aria-selected='true'] {
+	color: var(--ctc-text);
+}
+
+.ctc-tab[aria-selected='true']::after {
+	content: '';
+	position: absolute;
+	inset-inline: 8px;
+	bottom: 0;
+	height: 2px;
+	border-radius: 999px 999px 0 0;
+	background: var(--ctc-ink);
+}
+
+.dark .ctc-tab[aria-selected='true']::after {
+	background: #e7ecf1;
+}
+
+.ctc-tab-count {
+	border-radius: 999px;
+	background: rgba(20, 42, 61, 0.07);
+	padding: 0 6px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 17px;
+	color: var(--ctc-text-muted);
+}
+
+.dark .ctc-tab-count {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+/* Shared chat messages. */
+.ctc-msg {
+	display: flex;
+	gap: 12px;
+	padding: 4px 0;
+}
+
+.ctc-msg-body {
+	min-width: 0;
+	flex: 1;
+}
+
+.ctc-msg-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 3px;
+}
+
+.ctc-msg-author {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--ctc-text);
+}
+
+.ctc-msg-time {
+	font-size: 11px;
+	color: var(--ctc-text-faint);
+}
+
+.ctc-msg-text {
+	font-size: 14px;
+	line-height: 1.65;
+	color: var(--ctc-text);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ctc-mention {
+	border-radius: var(--ctc-radius-xs);
+	background: var(--ctc-accent-tint);
+	padding: 0 3px;
+	font-weight: 500;
+	color: var(--ctc-accent-strong);
+}
+
+/* Reaction chips: quiet by default, revealed on hover/focus. */
+.ctc-reactions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 6px;
+}
+
+.ctc-reaction {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: 1px solid var(--ctc-line);
+	border-radius: 999px;
+	background: transparent;
+	padding: 1px 8px;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--ctc-text-muted);
+	transition:
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		border-color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-reaction:hover {
+	border-color: var(--ctc-line-strong);
+	background: rgba(20, 42, 61, 0.04);
+}
+
+.dark .ctc-reaction:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.ctc-reaction[data-mine='true'] {
+	border-color: transparent;
+	background: var(--ctc-accent-tint);
+	color: var(--ctc-accent-strong);
+	font-weight: 600;
+}
+
+.ctc-reaction[data-empty='true'] {
+	opacity: 0;
+}
+
+.ctc-msg:hover .ctc-reaction[data-empty='true'],
+.ctc-msg:focus-within .ctc-reaction[data-empty='true'] {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.ctc-reaction[data-empty='true'] {
+		opacity: 1;
+	}
+}
+
+/* Typing indicator — understated, three small dots. */
+.ctc-typing {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-typing-dots {
+	display: inline-flex;
+	gap: 3px;
+}
+
+.ctc-typing-dots span {
+	width: 4px;
+	height: 4px;
+	border-radius: 999px;
+	background: var(--ctc-text-faint);
+	animation: ctc-typing 1.1s var(--ctc-ease) infinite;
+}
+
+.ctc-typing-dots span:nth-child(2) {
+	animation-delay: 0.15s;
+}
+
+.ctc-typing-dots span:nth-child(3) {
+	animation-delay: 0.3s;
+}
+
+@keyframes ctc-typing {
+	0%,
+	60%,
+	100% {
+		opacity: 0.3;
+	}
+	30% {
+		opacity: 1;
+	}
+}
+
+/* Activity timeline. */
+.ctc-timeline {
+	position: relative;
+	padding-inline-start: 18px;
+}
+
+.ctc-timeline::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: 4px;
+	top: 6px;
+	bottom: 6px;
+	width: 1px;
+	background: var(--ctc-line);
+}
+
+.ctc-timeline-item {
+	position: relative;
+	padding-bottom: 16px;
+}
+
+.ctc-timeline-item::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: -18px;
+	top: 6px;
+	width: 9px;
+	height: 9px;
+	border-radius: 999px;
+	border: 2px solid var(--ctc-surface);
+	background: var(--ctc-text-faint);
+}
+
+.ctc-timeline-item[data-tone='accent']::before {
+	background: var(--ctc-accent);
+}
+
+.ctc-timeline-item[data-tone='gold']::before {
+	background: var(--ctc-gold);
+}
+
+.ctc-timeline-text {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--ctc-text);
+}
+
+.ctc-timeline-time {
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--ctc-text-faint);
+}
+
+/* Data rows (files, members, notifications). */
+.ctc-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	border-bottom: 1px solid var(--ctc-line);
+	padding: 11px 4px;
+	transition: background-color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-row:last-child {
+	border-bottom: 0;
+}
+
+.ctc-row:hover {
+	background: rgba(20, 42, 61, 0.025);
+}
+
+.dark .ctc-row:hover {
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.ctc-row-title {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--ctc-text);
+}
+
+.ctc-row-meta {
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-row-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	opacity: 0;
+	transition: opacity var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-row:hover .ctc-row-actions,
+.ctc-row:focus-within .ctc-row-actions {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.ctc-row-actions {
+		opacity: 1;
+	}
+}
+
+/* KPI tile for collaboration analytics. */
+.ctc-stat {
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-lg);
+	background: var(--ctc-surface);
+	padding: 14px 16px;
+}
+
+.ctc-stat-label {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: var(--ctc-tracking-eyebrow);
+	text-transform: uppercase;
+	color: var(--ctc-text-faint);
+}
+
+.ctc-stat-value {
+	margin-top: 6px;
+	font-size: 26px;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+	color: var(--ctc-text);
+}
+
+/* Notification centre. */
+.ctc-notifications {
+	width: min(360px, calc(100vw - 32px));
+	max-height: 420px;
+	overflow-y: auto;
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-lg);
+	background: var(--ctc-surface-raised);
+	box-shadow: var(--ctc-shadow-lg);
+	padding: 6px;
+}
+
+.ctc-notification {
+	position: relative;
+	display: block;
+	width: 100%;
+	border-radius: var(--ctc-radius-md);
+	padding: 10px 12px 10px 22px;
+	text-align: start;
+	transition: background-color var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-notification:hover {
+	background: rgba(20, 42, 61, 0.045);
+}
+
+.dark .ctc-notification:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.ctc-notification[data-unread='true']::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: 8px;
+	top: 15px;
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--ctc-accent);
+}
+
+.ctc-notification-title {
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-notification[data-unread='true'] .ctc-notification-title {
+	font-weight: 500;
+	color: var(--ctc-text);
+}
+
+.ctc-notification-time {
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--ctc-text-faint);
+}
+
+/* Composer for shared chats. */
+.ctc-composer {
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+	border: 1px solid var(--ctc-line-strong);
+	border-radius: var(--ctc-radius-lg);
+	background: var(--ctc-surface);
+	padding: 8px 8px 8px 14px;
+	box-shadow: var(--ctc-shadow-sm);
+	transition:
+		border-color var(--ctc-duration) var(--ctc-ease),
+		box-shadow var(--ctc-duration) var(--ctc-ease);
+}
+
+.ctc-composer:focus-within {
+	border-color: var(--ctc-accent);
+	box-shadow:
+		var(--ctc-shadow-sm),
+		0 0 0 3px var(--ctc-accent-tint);
+}
+
+.ctc-composer textarea {
+	flex: 1;
+	min-height: 24px;
+	max-height: 180px;
+	resize: none;
+	border: 0;
+	background: transparent;
+	padding: 6px 0;
+	font-size: 14px;
+	line-height: 1.55;
+	color: var(--ctc-text);
+}
+
+.ctc-composer textarea:focus {
+	outline: none;
+}
+
+.ctc-send {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	flex: none;
+	border-radius: var(--ctc-radius-md);
+	background: var(--ctc-ink);
+	color: #fff;
+	transition:
+		background-color var(--ctc-duration-fast) var(--ctc-ease),
+		opacity var(--ctc-duration-fast) var(--ctc-ease);
+}
+
+.ctc-send:hover:not(:disabled) {
+	background: var(--ctc-ink-soft);
+}
+
+.ctc-send:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.dark .ctc-send {
+	background: #e7ecf1;
+	color: var(--ctc-ink-deep);
+}
+
+
+/* Compact variant of the empty state, for narrow columns. */
+.ctc-empty-compact {
+	padding: 28px 16px;
+}
+
+/* Menu row inside a dropdown. */
+.ctc-menu-item {
+	width: 100%;
+	justify-content: flex-start;
+}
+
+/* Inline text action that sits flush with surrounding copy. */
+.ctc-btn-link {
+	padding-inline: 0;
+	background: transparent;
+	color: var(--ctc-text-muted);
+	font-size: 12px;
+}
+
+.ctc-btn-link:hover:not(:disabled) {
+	color: var(--ctc-text);
+	background: transparent;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+/* Field sized to sit inside a data row. */
+.ctc-field-inline {
+	width: auto;
+	padding: 5px 8px;
+	font-size: 12px;
+}
+
+/* Filled destructive action, used for confirmation dialogs. */
+.ctc-btn-danger-solid {
+	background: var(--ctc-danger);
+	color: #fff;
+}
+
+.ctc-btn-danger-solid:hover:not(:disabled) {
+	background: #983030;
+}
+
+/* -----------------------------------------------------------------------
+   7. States and microinteractions
+   ----------------------------------------------------------------------- */
+
+.ctc-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	margin: auto;
+	max-width: 34rem;
+	padding: 48px 24px;
+	text-align: center;
+}
+
+.ctc-empty-icon {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	margin-bottom: 6px;
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-lg);
+	color: var(--ctc-text-faint);
+	background: var(--ctc-surface);
+}
+
+.ctc-empty-title {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--ctc-text);
+}
+
+.ctc-empty-text {
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-alert {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-radius-md);
+	padding: 10px 12px;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--ctc-text-muted);
+	background: var(--ctc-surface);
+}
+
+.ctc-alert-warning {
+	border-color: rgba(200, 150, 46, 0.35);
+	background: var(--ctc-gold-tint);
+	color: #7c5a10;
+}
+
+.dark .ctc-alert-warning {
+	color: var(--ctc-gold-soft);
+}
+
+.ctc-alert-danger {
+	border-color: rgba(176, 54, 54, 0.3);
+	background: rgba(176, 54, 54, 0.08);
+	color: var(--ctc-danger);
+}
+
+/* Connection status pill. */
+.ctc-connection {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	color: var(--ctc-text-muted);
+}
+
+.ctc-connection-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--ctc-positive);
+}
+
+.ctc-connection[data-state='reconnecting'] .ctc-connection-dot {
+	background: var(--ctc-warning);
+	animation: ctc-pulse 1.4s var(--ctc-ease) infinite;
+}
+
+.ctc-connection[data-state='offline'] .ctc-connection-dot {
+	background: var(--ctc-danger);
+}
+
+@keyframes ctc-pulse {
+	0%,
+	100% {
+		opacity: 0.35;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* Loading skeleton. */
+.ctc-skeleton {
+	border-radius: var(--ctc-radius-sm);
+	background: linear-gradient(
+		90deg,
+		rgba(20, 42, 61, 0.06) 25%,
+		rgba(20, 42, 61, 0.11) 37%,
+		rgba(20, 42, 61, 0.06) 63%
+	);
+	background-size: 400% 100%;
+	animation: ctc-skeleton 1.4s ease infinite;
+}
+
+.dark .ctc-skeleton {
+	background: linear-gradient(
+		90deg,
+		rgba(255, 255, 255, 0.05) 25%,
+		rgba(255, 255, 255, 0.09) 37%,
+		rgba(255, 255, 255, 0.05) 63%
+	);
+	background-size: 400% 100%;
+}
+
+@keyframes ctc-skeleton {
+	0% {
+		background-position: 100% 50%;
+	}
+	100% {
+		background-position: 0 50%;
+	}
+}
+
+/* Menus and popovers appear quickly and without bounce. */
+.ctc-pop {
+	animation: ctc-pop var(--ctc-duration) var(--ctc-ease);
+	transform-origin: top;
+}
+
+@keyframes ctc-pop {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* Respect the operating-system reduced-motion preference everywhere. */
+@media (prefers-reduced-motion: reduce) {
+	.ctc-typing-dots span,
+	.ctc-skeleton,
+	.ctc-connection-dot,
+	.ctc-pop {
+		animation: none !important;
+	}
+
+	.ctc-suggestion:hover {
+		transform: none;
+	}
+}

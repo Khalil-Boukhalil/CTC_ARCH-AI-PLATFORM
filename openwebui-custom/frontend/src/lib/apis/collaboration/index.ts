@@ -1,4 +1,6 @@
 const BASE = '/admin-api/collaboration';
+// Administrator-only collaboration analytics already exposed by the Admin API.
+const ADMIN_BASE = '/admin-api/admin/collaboration';
 
 async function request(path: string, token: string, options: RequestInit = {}) {
 	const response = await fetch(`${BASE}${path}`, {
@@ -67,6 +69,18 @@ export async function downloadProjectFile(token: string, item: any) {
 	const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a');
 	link.href = url; link.download = item.original_name; link.click(); URL.revokeObjectURL(url);
 }
+
+// Administrators only. The endpoint returns 403 for everyone else, which the
+// collaboration page treats as "no insights tab" rather than an error.
+export const getCollaborationAnalytics = async (token: string) => {
+	const response = await fetch(`${ADMIN_BASE}/analytics`, {
+		headers: { Authorization: `Bearer ${token}` }
+	});
+	if (!response.ok) {
+		throw new Error(`Request failed (${response.status})`);
+	}
+	return response.json();
+};
 
 export function collaborationSocket() {
 	const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
