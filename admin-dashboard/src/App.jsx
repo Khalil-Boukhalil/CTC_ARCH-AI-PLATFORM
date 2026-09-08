@@ -172,7 +172,7 @@ export default function App() {
         <section className="page-intro">
           <div>
             <p className="eyebrow">AI operations</p>
-            <h1>Admin Dashboard</h1>
+            <h1>CTC-ARCH AI — Administrator Workspace</h1>
             <p>Live Open WebUI accounts and LiteLLM usage across CTC-ARCH AI.</p>
           </div>
           <span className="live-badge"><span /> Live data</span>

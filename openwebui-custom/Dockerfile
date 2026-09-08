@@ -1,6 +1,8 @@
 ARG OPENWEBUI_COMMIT=01f4282f1ffe0d6212f58d3afbeae21fffd0c4be
 ARG OPENWEBUI_IMAGE=ghcr.io/open-webui/open-webui@sha256:6a773e5c3a246b65cbe74ce942b294292c0e5f81c138f703d111bc162f7d7c3d
 
+FROM ${OPENWEBUI_IMAGE} AS upstream
+
 FROM node:22-alpine3.20@sha256:2289fb1fba0f4633b08ec47b94a89c7e20b829fc5679f9b7b298eaa2f1ed8b7e AS frontend
 
 ARG OPENWEBUI_COMMIT
@@ -17,10 +19,31 @@ RUN git apply --check /tmp/admin-dashboard-nav.patch \
     && git apply /tmp/admin-dashboard-nav.patch
 
 RUN npm ci --force
+
+# Reuse the Pyodide bundle from the same pinned upstream image instead of
+# downloading it again from a public CDN during every clean custom build.
+COPY --from=upstream /app/build/pyodide /source/static/pyodide
+
+COPY patches/ctc-branding.patch /tmp/ctc-branding.patch
+RUN git apply --recount --check /tmp/ctc-branding.patch \
+    && git apply --recount /tmp/ctc-branding.patch
+
+COPY patches/ctc-employee-experience.patch /tmp/ctc-employee-experience.patch
+RUN git apply --recount --check /tmp/ctc-employee-experience.patch \
+    && git apply --recount /tmp/ctc-employee-experience.patch
+
+# The branding named context points to ../branding in docker-compose.yml.
+# Copy the official source asset byte-for-byte; do not redraw or transform it.
+COPY --from=branding /ctc-arch-logo.jpg /source/static/static/ctc-arch-logo.jpg
 ENV APP_BUILD_HASH=ctc-arch-${OPENWEBUI_COMMIT}
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN npm run build
 
-FROM ${OPENWEBUI_IMAGE}
+FROM upstream
 
 COPY --from=frontend /source/build /app/build
+COPY --from=frontend /source/backend/open_webui/env.py /app/backend/open_webui/env.py
+COPY --from=frontend /source/backend/open_webui/main.py /app/backend/open_webui/main.py
+COPY --from=frontend /source/LICENSE /source/LICENSE_NOTICE /source/LICENSE_HISTORY /app/open-webui-licenses/
+COPY --from=branding /ctc-arch-logo.jpg /app/backend/open_webui/static/ctc-arch-logo.jpg
+COPY CTC-ARCH-CUSTOMIZATION-NOTICE.md /app/CTC-ARCH-CUSTOMIZATION-NOTICE.md

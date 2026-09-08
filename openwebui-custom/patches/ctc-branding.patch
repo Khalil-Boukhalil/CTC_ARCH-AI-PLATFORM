@@ -1,0 +1,298 @@
+diff --git a/backend/open_webui/env.py b/backend/open_webui/env.py
+index 1d35162..499a0bb 100644
+--- a/backend/open_webui/env.py
++++ b/backend/open_webui/env.py
+@@ -889,8 +889,6 @@ if WEBUI_AUTH_TRUSTED_EMAIL_HEADER:
+ ####################################
+ 
+ WEBUI_NAME = os.getenv('WEBUI_NAME', 'Open WebUI')
+-if WEBUI_NAME != 'Open WebUI':
+-    WEBUI_NAME += ' (Open WebUI)'
+ 
+ WEBUI_FAVICON_URL = 'https://openwebui.com/favicon.png'
+ WEBUI_BUILD_HASH = os.getenv('WEBUI_BUILD_HASH', 'dev-build')
+diff --git a/backend/open_webui/main.py b/backend/open_webui/main.py
+index ebd84ab..fa0e7cf 100644
+--- a/backend/open_webui/main.py
++++ b/backend/open_webui/main.py
+@@ -2699,21 +2699,21 @@ async def get_manifest_json():
+         return {
+             'name': app.state.WEBUI_NAME,
+             'short_name': app.state.WEBUI_NAME,
+-            'description': f'{app.state.WEBUI_NAME} is an open, extensible, user-friendly interface for AI that adapts to your workflow.',
++            'description': 'Secure AI workspace for CTC-ARCH employees',
+             'start_url': '/',
+             'display': 'standalone',
+-            'background_color': '#343541',
++            'background_color': '#ffffff',
+             'icons': [
+                 {
+-                    'src': '/static/logo.png',
+-                    'type': 'image/png',
+-                    'sizes': '500x500',
++                    'src': '/static/ctc-arch-logo.jpg',
++                    'type': 'image/jpeg',
++                    'sizes': '200x200',
+                     'purpose': 'any',
+                 },
+                 {
+-                    'src': '/static/logo.png',
+-                    'type': 'image/png',
+-                    'sizes': '500x500',
++                    'src': '/static/ctc-arch-logo.jpg',
++                    'type': 'image/jpeg',
++                    'sizes': '200x200',
+                     'purpose': 'maskable',
+                 },
+             ],
+diff --git a/src/app.html b/src/app.html
+index 20e4b69..c27e5c7 100644
+--- a/src/app.html
++++ b/src/app.html
+@@ -2,25 +2,15 @@
+ <html lang="en">
+ 	<head>
+ 		<meta charset="utf-8" />
+-		<link rel="icon" type="image/png" href="/static/favicon.png" crossorigin="use-credentials" />
+-		<link
+-			rel="icon"
+-			type="image/png"
+-			href="/static/favicon-96x96.png"
+-			sizes="96x96"
+-			crossorigin="use-credentials"
+-		/>
+ 		<link
+ 			rel="icon"
+-			type="image/svg+xml"
+-			href="/static/favicon.svg"
++			type="image/jpeg"
++			href="/static/ctc-arch-logo.jpg"
++			sizes="200x200"
+ 			crossorigin="use-credentials"
+ 		/>
+-		<link rel="shortcut icon" href="/static/favicon.ico" crossorigin="use-credentials" />
+ 		<link
+ 			rel="apple-touch-icon"
+-			sizes="180x180"
+-			href="/static/apple-touch-icon.png"
++			sizes="200x200"
++			href="/static/ctc-arch-logo.jpg"
+ 			crossorigin="use-credentials"
+ 		/>
+ 		<link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
+@@ -99,10 +89,10 @@
+ 				const logo = document.createElement('img');
+ 				logo.id = 'logo';
+ 				logo.style =
+-					'position: absolute; width: auto; height: 6rem; top: 44%; left: 50%; transform: translateX(-50%); display:block;';
++					'position: absolute; width: 7rem; height: 7rem; object-fit: contain; top: 42%; left: 50%; transform: translateX(-50%); display:block; border-radius: 1rem; background: white; padding: 0.25rem;';
+ 				logo.loading = 'eager';
+ 				logo.fetchPriority = 'high';
+-				logo.src = isDarkMode ? '/static/splash-dark.png' : '/static/splash.png';
++				logo.src = '/static/ctc-arch-logo.jpg';
+ 
+ 				document.addEventListener('DOMContentLoaded', function () {
+ 					const splash = document.getElementById('splash-screen');
+@@ -115,7 +105,7 @@
+ 			})();
+ 		</script>
+ 
+-		<title>Open WebUI</title>
++		<title>CTC-ARCH AI</title>
+ 
+ 		%sveltekit.head%
+ 	</head>
+diff --git a/src/lib/components/chat/Placeholder.svelte b/src/lib/components/chat/Placeholder.svelte
+index 1728b46..b70f133 100644
+--- a/src/lib/components/chat/Placeholder.svelte
++++ b/src/lib/components/chat/Placeholder.svelte
+@@ -109,6 +109,17 @@
+ 					}}
+ 				/>
+ 			{:else}
++				<div
++					class="mb-4 flex size-24 items-center justify-center rounded-2xl border border-gray-200 bg-white p-2 shadow-sm dark:border-gray-700"
++					in:fade={{ duration: 100 }}
++				>
++					<img
++						src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++						class="size-full object-contain"
++						alt="CTC-ARCH logo"
++						draggable="false"
++					/>
++				</div>
+ 				<div class="flex flex-row justify-center gap-2.5 @sm:gap-3 w-fit px-5 max-w-xl">
+ 					<div class="flex shrink-0 justify-center">
+ 						<div class="flex -space-x-4 mb-0.5" in:fade={{ duration: 100 }}>
+@@ -147,67 +158,14 @@
+ 						class=" text-2xl @sm:text-2xl line-clamp-1 flex items-center"
+ 						in:fade={{ duration: 100 }}
+ 					>
+-						{#if models[selectedModelIdx]?.name}
+-							<Tooltip
+-								content={models[selectedModelIdx]?.name}
+-								placement="top"
+-								className=" flex items-center "
+-							>
+-								<span class="line-clamp-1">
+-									{models[selectedModelIdx]?.name}
+-								</span>
+-							</Tooltip>
+-						{:else}
+-							{$i18n.t('Hello, {{name}}', { name: $user?.name })}
+-						{/if}
++						CTC-ARCH AI Workspace
+ 					</div>
+ 				</div>
+ 
+ 				<div class="flex mt-1 mb-2">
+-					<div in:fade={{ duration: 100, delay: 50 }}>
+-						{#if models[selectedModelIdx]?.info?.meta?.description ?? null}
+-							<Tooltip
+-								className=" w-fit"
+-								content={DOMPurify.sanitize(
+-									marked.parse(
+-										sanitizeResponseContent(
+-											models[selectedModelIdx]?.info?.meta?.description ?? ''
+-										).replaceAll('\n', '<br>')
+-									)
+-								)}
+-								placement="top"
+-							>
+-								<div
+-									class="mt-0.5 px-2 text-sm font-normal text-gray-500 dark:text-gray-400 line-clamp-2 max-w-xl markdown"
+-								>
+-									{@html DOMPurify.sanitize(
+-										marked.parse(
+-											sanitizeResponseContent(
+-												models[selectedModelIdx]?.info?.meta?.description ?? ''
+-											).replaceAll('\n', '<br>')
+-										)
+-									)}
+-								</div>
+-							</Tooltip>
+-
+-							{#if models[selectedModelIdx]?.info?.meta?.user}
+-								<div class="mt-0.5 text-sm font-normal text-gray-400 dark:text-gray-500">
+-									By
+-									{#if models[selectedModelIdx]?.info?.meta?.user.community}
+-										<a
+-											href="https://openwebui.com/m/{models[selectedModelIdx]?.info?.meta?.user
+-												.username}"
+-											>{models[selectedModelIdx]?.info?.meta?.user.name
+-												? models[selectedModelIdx]?.info?.meta?.user.name
+-												: `@${models[selectedModelIdx]?.info?.meta?.user.username}`}</a
+-										>
+-									{:else}
+-										{models[selectedModelIdx]?.info?.meta?.user.name}
+-									{/if}
+-								</div>
+-							{/if}
+-						{/if}
++					<div
++						class="px-2 text-sm font-normal text-gray-500 dark:text-gray-400"
++						in:fade={{ duration: 100, delay: 50 }}
++					>
++						Secure AI workspace for CTC-ARCH employees
+ 					</div>
+ 				</div>
+ 			{/if}
+@@ -233,7 +191,7 @@
+ 						{stopResponse}
+ 						{createMessagePair}
+-						placeholder={$i18n.t('How can I help you today?')}
++						placeholder="How can CTC-ARCH AI assist you today?"
+ 						{onChange}
+ 						{onUpload}
+ 						{onWebSearchToggle}
+diff --git a/src/lib/components/layout/Sidebar.svelte b/src/lib/components/layout/Sidebar.svelte
+index 83ad2bc..5c4c28f 100644
+--- a/src/lib/components/layout/Sidebar.svelte
++++ b/src/lib/components/layout/Sidebar.svelte
+@@ -956,8 +956,8 @@
+ 							class=" self-center flex size-[30px] items-center justify-center rounded-lg transition group-hover:bg-gray-50 dark:group-hover:bg-gray-900"
+ 						>
+ 							<img
+-								src="{WEBUI_BASE_URL}/static/favicon.png"
+-								class="sidebar-new-chat-icon size-5 rounded-full group-hover:hidden"
++								src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++								class="sidebar-new-chat-icon size-6 rounded-md bg-white object-contain p-0.5 group-hover:hidden"
+ 								alt=""
+ 							/>
+ 
+@@ -1134,8 +1134,8 @@
+ 					on:click={newChatHandler}
+ 				>
+ 					<img
+ 						crossorigin="anonymous"
+-						src="{WEBUI_BASE_URL}/static/favicon.png"
+-						class="sidebar-new-chat-icon size-5 rounded-full"
++						src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++						class="sidebar-new-chat-icon size-6 rounded-md bg-white object-contain p-0.5"
+ 						alt=""
+ 					/>
+ 				</a>
+diff --git a/src/routes/auth/+page.svelte b/src/routes/auth/+page.svelte
+index 7ff8ef4..1a8c9ca 100644
+--- a/src/routes/auth/+page.svelte
++++ b/src/routes/auth/+page.svelte
+@@ -244,17 +244,24 @@
+ 				{:else}
+ 					<div class="my-auto flex flex-col justify-center items-center">
+ 						<div id="auth-login-card" class=" sm:max-w-md my-auto pb-10 w-full dark:text-gray-100">
+-							{#if $config?.metadata?.auth_logo_position === 'center'}
+-								<div class="flex justify-center mb-6">
+-									<img
+-										id="logo"
+-										crossorigin="anonymous"
+-										src="{WEBUI_BASE_URL}/static/favicon.png"
+-										class="size-24 rounded-full"
+-										alt="{$WEBUI_NAME} logo"
+-									/>
+-								</div>
+-							{/if}
++							<div class="mb-7 flex flex-col items-center">
++								<div
++									class="flex size-32 items-center justify-center rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700"
++								>
++									<img
++										id="ctc-arch-logo"
++										crossorigin="anonymous"
++										src="{WEBUI_BASE_URL}/static/ctc-arch-logo.jpg"
++										class="size-full object-contain"
++										alt="CTC-ARCH logo"
++									/>
++								</div>
++								<h1 class="mt-4 text-2xl font-medium">CTC-ARCH AI Workspace</h1>
++								<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
++									Secure AI workspace for CTC-ARCH employees
++								</p>
++							</div>
+ 							<form
+ 								class=" flex flex-col justify-center"
+ 								on:submit={(e) => {
+@@ -610,20 +617,10 @@
+ 					</div>
+ 				{/if}
+ 			</div>
+ 		</div>
+ 
+-		{#if !$config?.metadata?.auth_logo_position}
+-			<div class="fixed m-10 z-50">
+-				<div class="flex space-x-2">
+-					<div class=" self-center">
+-						<img
+-							id="logo"
+-							crossorigin="anonymous"
+-							src="{WEBUI_BASE_URL}/static/favicon.png"
+-							class=" w-6 rounded-full"
+-							alt=""
+-						/>
+-					</div>
+-				</div>
++		<div class="fixed bottom-5 left-0 right-0 z-40 text-center text-[0.7rem] text-gray-400 dark:text-gray-600">
++			<span>Powered by Open WebUI</span>
+ 			</div>
+-		{/if}
+ 	{/if}
+ </div>

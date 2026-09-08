@@ -34,7 +34,10 @@ Defaults:
 - retention only deletes timestamped child directories directly inside the configured backup root
 - any failure produces a non-zero process result
 
-Use a different protected disk and retention count when required:
+Use a different protected disk and retention count when required. The script does
+not encrypt backup files; first verify that the destination volume is protected by
+BitLocker and that its NTFS ACL grants access only to platform administrators and
+`SYSTEM`:
 
 ```powershell
 .\scripts\backup\Backup-CTCArch.ps1 -BackupRoot 'D:\CTC-ARCH-Backups' -RetentionCount 14
@@ -58,7 +61,25 @@ config/litellm/config.yaml
 config/platform-source.tar.gz
 ```
 
-`manifest.json` records data counts, sizes, and SHA-256 hashes. Backups contain confidential company data and plaintext recovery secrets. `backups/` is Git ignored and is not under a Caddy-served directory, but filesystem access still matters. Store the backup root on a BitLocker-protected disk with access restricted to platform administrators, and maintain a protected off-machine copy.
+`manifest.json` records data counts, sizes, and SHA-256 hashes. These hashes detect
+damage; they do **not** provide encryption or access control. Backups contain
+confidential company data and plaintext recovery secrets, including `.env`, the
+Open WebUI signing key, employee/chat databases, and Caddy root/intermediate CA
+private keys. `backups/` is Git ignored and is not under a Caddy-served directory,
+but it is plaintext. Store it only on an administrator-verified BitLocker-protected
+disk with NTFS access restricted to platform administrators and `SYSTEM`. A copied
+backup remains plaintext unless the destination is independently encrypted.
+
+Restrict the local backup directory after creating it (and whenever changing the
+destination). This is an explicit ACL change and does not enable encryption:
+
+```powershell
+.\scripts\backup\Protect-CTCArchBackupDirectory.ps1 -ConfirmAclChange
+```
+
+From an elevated PowerShell window, verify BitLocker independently with
+`Get-BitLockerVolume` or `manage-bde -status`. Do not treat the ACL command or
+SHA-256 checksums as encryption.
 
 ## Restore validation drill
 
@@ -116,13 +137,28 @@ Current Windows recovery is login-dependent:
 
 - Docker Desktop has a current-user Windows Run entry.
 - Ollama has a current-user Startup shortcut.
-- scheduled task `CTC-ARCH Platform Startup` runs the verifier one minute after Khalil logs on.
+- scheduled task `CTC-ARCH Platform Startup` runs the verifier one minute after the configured pilot operator logs on. It uses the stable inbox `powershell.exe`, an explicit project working directory, and ignores battery transitions during a run.
 
 Docker Desktop is not operating as an automatically started pre-login Windows service on this pilot machine. Therefore recovery before user login is not claimed. Moving to a native Linux host or a Windows service-oriented container runtime would be required for reliable pre-login recovery.
 
 ## Nightly schedule
 
-Scheduled task `CTC-ARCH Nightly Backup` runs at 02:00 daily as the current limited user. It is configured with “start when available” and first verifies platform dependencies. Because Docker Desktop is user-session dependent, the task uses an interactive logon token and cannot run while no user session exists.
+The `Register-CTCArchBackupTask.ps1` script configures `CTC-ARCH Nightly Backup`
+for 02:00 daily with a limited S4U principal. After the required elevated
+registration, Task Scheduler stores no Windows password and the task is eligible
+to launch without an interactive user token. The definition uses
+`StartWhenAvailable`, `WakeToRun`, an explicit project working directory, and
+`IgnoreNew` to prevent overlap. S4U cannot access network shares or EFS-encrypted
+files, so this task is for local plaintext backup storage only. Until the elevated
+registration has succeeded and `LogonType` reads `S4U`, an older
+`InteractiveToken` task remains session-dependent.
+
+This does not remove the Docker Desktop boundary. The backup can complete only if
+the per-user Docker Desktop backend is already available. If the operator has
+signed out and Docker Desktop has stopped, the task fails with a non-zero result;
+it is not an unattended pre-login backup solution. A true service-hosted container
+runtime is required to remove that limitation. A manually started task proves the
+definition and script, but does not prove an unattended 02:00 run while signed out.
 
 Task inspection and manual tests:
 
@@ -130,6 +166,7 @@ Task inspection and manual tests:
 Get-ScheduledTask -TaskName 'CTC-ARCH Platform Startup','CTC-ARCH Nightly Backup'
 Get-ScheduledTaskInfo -TaskName 'CTC-ARCH Nightly Backup'
 Start-ScheduledTask -TaskName 'CTC-ARCH Nightly Backup'
+Get-WinEvent -LogName 'Microsoft-Windows-TaskScheduler/Operational' -MaxEvents 50
 ```
 
 Re-register only when intentionally changing a task:
@@ -137,6 +174,15 @@ Re-register only when intentionally changing a task:
 ```powershell
 .\scripts\startup\Register-CTCArchStartupTask.ps1 -Register -ConfirmRegistration
 .\scripts\backup\Register-CTCArchBackupTask.ps1 -Register -ConfirmRegistration
+```
+
+The backup registration command must be run once from an **elevated PowerShell**
+window because changing the task to an S4U/batch principal requires administrator
+approval. It does not request, print, or store the Windows account password. After
+registration, confirm that `LogonType` is `S4U` before relying on the schedule:
+
+```powershell
+(Get-ScheduledTask -TaskName 'CTC-ARCH Nightly Backup').Principal
 ```
 
 Remove tasks if the project is decommissioned:

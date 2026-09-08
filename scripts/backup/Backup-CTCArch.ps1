@@ -17,6 +17,9 @@ if (-not $BackupRoot) {
 $backupRootFull = [IO.Path]::GetFullPath($BackupRoot).TrimEnd("\")
 [IO.Directory]::CreateDirectory($backupRootFull) | Out-Null
 
+Write-Warning "This script creates plaintext backups containing company data, credentials, and Caddy CA private keys."
+Write-Warning "Use only an administrator-verified BitLocker-protected destination with NTFS access restricted to platform administrators."
+
 $timestamp = Get-Date -Format "yyyy-MM-dd_HHmmss"
 $finalPath = Join-Path $backupRootFull $timestamp
 $stagingPath = Join-Path $backupRootFull ".incomplete-$timestamp-$PID"
@@ -162,14 +165,31 @@ for relative_path in databases:
         throw "Platform source archive failed."
     }
 
-    $webuiCountsJson = & docker exec open-webui python -c 'import json,sqlite3; c=sqlite3.connect("/app/backend/data/webui.db"); print(json.dumps({"users":c.execute("select count(*) from user").fetchone()[0],"chats":c.execute("select count(*) from chat").fetchone()[0],"settings":c.execute("select count(*) from config").fetchone()[0]}))'
+    $webuiCountScript = @'
+import json
+import sqlite3
+
+connection = sqlite3.connect("/app/backend/data/webui.db")
+counts = {
+    "users": connection.execute("select count(*) from user").fetchone()[0],
+    "chats": connection.execute("select count(*) from chat").fetchone()[0],
+    "settings": connection.execute("select count(*) from config").fetchone()[0],
+}
+print(json.dumps(counts))
+'@
+    $webuiCountsJson = $webuiCountScript | & docker exec -i open-webui python -
     if ($LASTEXITCODE -ne 0) { throw "Could not read Open WebUI backup counts." }
-    $spendCount = & docker exec ctc-postgres psql -U $environment["POSTGRES_USER"] -d $environment["POSTGRES_DB"] -Atc 'select count(*) from "LiteLLM_SpendLogs";'
+    $spendCountQuery = 'select count(*) from "LiteLLM_SpendLogs";'
+    $spendCount = $spendCountQuery | & docker exec -i ctc-postgres psql `
+        -U $environment["POSTGRES_USER"] `
+        -d $environment["POSTGRES_DB"] `
+        -At
     if ($LASTEXITCODE -ne 0) { throw "Could not read PostgreSQL backup count." }
 
     $files = Get-ChildItem -LiteralPath $stagingPath -Recurse -File | ForEach-Object {
+        $relativePath = $_.FullName.Substring($stagingPath.Length).TrimStart([char[]]"\/")
         [ordered]@{
-            path = [IO.Path]::GetRelativePath($stagingPath, $_.FullName).Replace("\", "/")
+            path = $relativePath.Replace("\", "/")
             bytes = $_.Length
             sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         }
@@ -185,7 +205,9 @@ for relative_path in databases:
         }
         files = @($files)
     }
-    $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stagingPath "manifest.json") -Encoding utf8NoBOM
+    $manifestJson = $manifest | ConvertTo-Json -Depth 8
+    $utf8WithoutBom = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText((Join-Path $stagingPath "manifest.json"), $manifestJson, $utf8WithoutBom)
 
     Move-Item -LiteralPath $stagingPath -Destination $finalPath
 

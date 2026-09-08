@@ -47,7 +47,7 @@ This fallback is temporary and must be removed after DNS is available.
 
 Caddy serves both configured names using its internal CA. HTTP redirects permanently to HTTPS. Public ACME is not used.
 
-The CA private key stays in `ctc_arch_caddy_data` and encrypted/protected backups. Distribute only:
+The CA private key stays in `ctc_arch_caddy_data` and is also present in plaintext backup archives. The backup script does not encrypt them. The backup destination must therefore be on an administrator-verified BitLocker-protected disk with NTFS access restricted to platform administrators. Distribute only:
 
 ```text
 certificates\ctc-arch-internal-root-ca.crt

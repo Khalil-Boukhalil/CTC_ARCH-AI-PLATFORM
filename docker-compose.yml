@@ -40,6 +40,8 @@ services:
     image: ctc-arch/open-webui:0.11.0
     build:
       context: ./openwebui-custom
+      additional_contexts:
+        branding: ./branding
     container_name: open-webui
     restart: unless-stopped
     logging: *default-logging
@@ -58,6 +60,7 @@ services:
       OPENAI_API_KEYS: ${LITELLM_MASTER_KEY}
       ENABLE_OLLAMA_API: "false"
       ENABLE_SIGNUP: "false"
+      ENABLE_FOLLOW_UP_GENERATION: "false"
       HF_HUB_OFFLINE: "1"
       RAG_EMBEDDING_MODEL_AUTO_UPDATE: "false"
     volumes:
