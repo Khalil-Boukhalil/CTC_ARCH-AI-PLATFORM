@@ -1,0 +1,641 @@
+/* ==========================================================================
+   CTC ARCH application shell
+   --------------------------------------------------------------------------
+   Layout:  [ rail 64px ][ conversations panel ][ page header + content ]
+
+   The rail is CTC-owned (`lib/ctc/Rail.svelte`). The conversations panel is
+   the upstream sidebar (`#sidebar`) restructured by patch; its logic is
+   untouched. Upstream pages size themselves with `--sidebar-width`, which keeps
+   working because the rail is applied as padding on the shell root.
+   ========================================================================== */
+
+/* ---- Shell root ---------------------------------------------------------- */
+
+.ctc-shell > div {
+	background: var(--ctc-bg) !important;
+}
+
+@media (min-width: 768px) {
+	.ctc-shell > div {
+		padding-left: var(--ctc-rail-w);
+	}
+
+	/* The upstream sidebar is `fixed; left: 0` — slide it past the rail. */
+	.ctc-shell #sidebar {
+		left: var(--ctc-rail-w) !important;
+	}
+}
+
+/* ---- Primary rail -------------------------------------------------------- */
+
+.ctc-rail {
+	position: fixed;
+	top: 0;
+	left: 0;
+	bottom: 0;
+	z-index: 60;
+	display: none;
+	width: var(--ctc-rail-w);
+	flex-direction: column;
+	align-items: center;
+	padding: 10px 0 10px;
+	background: var(--ctc-rail-bg);
+	border-right: var(--ctc-hairline) solid var(--ctc-rail-line);
+	color: var(--ctc-rail-text);
+	user-select: none;
+}
+
+@media (min-width: 768px) {
+	.ctc-rail {
+		display: flex;
+	}
+}
+
+.ctc-rail-brand {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	margin-bottom: 8px;
+	border-radius: var(--ctc-r-lg);
+	transition: background-color var(--ctc-t-fast) var(--ctc-ease);
+}
+
+.ctc-rail-brand:hover {
+	background: var(--ctc-rail-hover);
+}
+
+.ctc-rail-logo {
+	display: flex;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--ctc-r);
+	background: #fff;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.ctc-rail-logo img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	padding: 3px;
+}
+
+.ctc-rail-group {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	width: 100%;
+	padding: 0 8px;
+}
+
+.ctc-rail-group-admin {
+	margin-top: 6px;
+}
+
+.ctc-rail-rule {
+	width: 24px;
+	height: 1px;
+	margin: 6px 0 8px;
+	background: var(--ctc-rail-line);
+}
+
+.ctc-rail-item {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	width: 48px;
+	height: 50px;
+	border: 0;
+	border-radius: var(--ctc-r-lg);
+	background: transparent;
+	color: var(--ctc-rail-text);
+	font-size: 10px;
+	font-weight: 500;
+	letter-spacing: 0.01em;
+	line-height: 1;
+	text-decoration: none;
+	cursor: pointer;
+	transition:
+		background-color var(--ctc-t-fast) var(--ctc-ease),
+		color var(--ctc-t-fast) var(--ctc-ease);
+}
+
+.ctc-rail-item svg {
+	transition: transform var(--ctc-t) var(--ctc-ease);
+}
+
+.ctc-rail-item:hover {
+	background: var(--ctc-rail-hover);
+	color: var(--ctc-rail-text-strong);
+}
+
+.ctc-rail-item:active svg {
+	transform: scale(0.94);
+}
+
+.ctc-rail-item[data-active='true'],
+.ctc-rail-item[aria-pressed='true'] {
+	background: var(--ctc-rail-active);
+	color: var(--ctc-rail-text-strong);
+}
+
+/* The brass marker: a single vertical rule on the active item. */
+.ctc-rail-item[data-active='true']::before {
+	content: '';
+	position: absolute;
+	left: -8px;
+	top: 13px;
+	bottom: 13px;
+	width: 2.5px;
+	border-radius: 0 2px 2px 0;
+	background: var(--ctc-rail-marker);
+}
+
+.ctc-rail-item:focus-visible {
+	outline: 2px solid var(--ctc-rail-marker);
+	outline-offset: 1px;
+}
+
+.ctc-rail-foot {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	margin-top: auto;
+	padding: 0 8px;
+}
+
+.ctc-rail-user {
+	position: relative;
+	display: flex;
+	width: 32px;
+	height: 32px;
+	margin-top: 2px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ctc-r);
+	background: var(--ctc-rail-hover);
+	overflow: visible;
+	cursor: pointer;
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+	transition: box-shadow var(--ctc-t-fast) var(--ctc-ease);
+}
+
+.ctc-rail-user:hover {
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+}
+
+.ctc-rail-user img {
+	width: 100%;
+	height: 100%;
+	border-radius: var(--ctc-r);
+	object-fit: cover;
+}
+
+.ctc-rail-user-dot {
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	width: 10px;
+	height: 10px;
+	border-radius: 999px;
+	background: var(--ctc-positive);
+	border: 2px solid var(--ctc-rail-bg);
+}
+
+/* ---- Mobile navigation (rendered inside the sidebar) --------------------- */
+
+.ctc-mobile-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 4px 8px 8px;
+	border-bottom: var(--ctc-hairline) solid var(--ctc-line);
+	margin-bottom: 6px;
+}
+
+@media (min-width: 768px) {
+	.ctc-mobile-nav {
+		display: none;
+	}
+}
+
+.ctc-mobile-nav-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 36px;
+	padding: 0 10px;
+	border-radius: var(--ctc-r);
+	color: var(--ctc-text-2);
+	font-size: var(--ctc-fs);
+	font-weight: 500;
+	text-decoration: none;
+}
+
+.ctc-mobile-nav-item:hover {
+	background: var(--ctc-surface-hover);
+	color: var(--ctc-text);
+}
+
+.ctc-mobile-nav-item[data-active='true'] {
+	background: var(--ctc-accent-tint);
+	color: var(--ctc-accent-text);
+}
+
+/* ---- Conversations panel (upstream #sidebar, restructured) --------------- */
+
+#sidebar {
+	font-family: var(--ctc-font);
+}
+
+/* Colours: panel surfaces come from tokens, not the upstream utilities. */
+.ctc-shell #sidebar > div {
+	background: var(--ctc-surface-2) !important;
+	border-right: var(--ctc-hairline) solid var(--ctc-line) !important;
+}
+
+.dark .ctc-shell #sidebar > div {
+	background: var(--ctc-bg) !important;
+}
+
+/* Mobile overlay panel is opaque. */
+@media (max-width: 767px) {
+	.ctc-shell #sidebar > div {
+		background: var(--ctc-surface) !important;
+		box-shadow: var(--ctc-shadow-3);
+	}
+}
+
+/* Panel header */
+.ctc-panel-head-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	height: var(--ctc-header-h);
+	padding: 0 8px 0 14px;
+	background: inherit;
+}
+
+.ctc-panel-heading {
+	font-size: var(--ctc-fs-2xs);
+	font-weight: 600;
+	letter-spacing: var(--ctc-track-caps);
+	text-transform: uppercase;
+	color: var(--ctc-text-3);
+}
+
+/* Primary action + search block */
+.ctc-panel-tools {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 2px 8px 10px;
+}
+
+.ctc-panel-new {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 34px;
+	padding: 0 10px;
+	border-radius: var(--ctc-r);
+	border: var(--ctc-hairline) solid var(--ctc-line-strong);
+	background: var(--ctc-surface);
+	color: var(--ctc-text);
+	font-size: var(--ctc-fs);
+	font-weight: 500;
+	text-decoration: none;
+	box-shadow: var(--ctc-shadow-1);
+	transition:
+		background-color var(--ctc-t-fast) var(--ctc-ease),
+		border-color var(--ctc-t-fast) var(--ctc-ease),
+		box-shadow var(--ctc-t-fast) var(--ctc-ease);
+}
+
+.ctc-panel-new:hover {
+	border-color: var(--ctc-accent);
+	box-shadow: 0 0 0 3px var(--ctc-accent-tint);
+}
+
+.ctc-panel-new svg {
+	color: var(--ctc-accent);
+}
+
+.ctc-panel-new .ctc-kbd {
+	margin-left: auto;
+}
+
+.ctc-panel-search {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 32px;
+	padding: 0 10px;
+	border-radius: var(--ctc-r);
+	border: var(--ctc-hairline) solid transparent;
+	background: var(--ctc-surface-3);
+	color: var(--ctc-text-3);
+	font-size: var(--ctc-fs);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color var(--ctc-t-fast) var(--ctc-ease),
+		border-color var(--ctc-t-fast) var(--ctc-ease);
+}
+
+.ctc-panel-search:hover {
+	background: var(--ctc-surface);
+	border-color: var(--ctc-line-strong);
+	color: var(--ctc-text-2);
+}
+
+.ctc-panel-search .ctc-kbd {
+	margin-left: auto;
+}
+
+/* Section headings inside the panel (Pinned, Projects, Chats) */
+#sidebar [id$='-content'] {
+	padding-left: 2px;
+	padding-right: 2px;
+}
+
+#sidebar .text-xs.text-gray-400,
+#sidebar button.text-xs {
+	font-size: var(--ctc-fs-2xs);
+	font-weight: 600;
+	letter-spacing: var(--ctc-track-caps);
+	text-transform: uppercase;
+	color: var(--ctc-text-3) !important;
+}
+
+/* Chat items: crisper geometry, calmer hover, clear selection. */
+#sidebar .rounded-xl {
+	border-radius: var(--ctc-r) !important;
+}
+
+#sidebar-chat-item,
+#sidebar a[href^='/c/'] > div {
+	transition: background-color var(--ctc-t-fast) var(--ctc-ease);
+}
+
+#sidebar .bg-gray-100,
+#sidebar .dark\:bg-gray-900 {
+	background: var(--ctc-surface-active) !important;
+}
+
+#sidebar .text-\[10px\] {
+	font-size: var(--ctc-fs-2xs);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Time-range group labels in the chat list. */
+#sidebar-chats .text-xs.text-gray-500 {
+	font-size: var(--ctc-fs-2xs);
+	letter-spacing: var(--ctc-track-caps);
+	text-transform: uppercase;
+	font-weight: 600;
+	color: var(--ctc-text-4) !important;
+	padding-top: 12px;
+}
+
+/* Folder rows (Projects in the panel). */
+#sidebar-folders .rounded-xl {
+	border-radius: var(--ctc-r) !important;
+}
+
+/* Sidebar footer (mobile user menu). */
+.ctc-panel-foot {
+	display: flex;
+	align-items: center;
+	padding: 6px 8px 8px;
+	border-top: var(--ctc-hairline) solid var(--ctc-line);
+}
+
+@media (min-width: 768px) {
+	.ctc-panel-foot {
+		display: none;
+	}
+}
+
+.ctc-panel-foot-btn {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	height: 40px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: var(--ctc-r);
+	background: transparent;
+	color: var(--ctc-text);
+	font-size: var(--ctc-fs);
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.ctc-panel-foot-btn:hover {
+	background: var(--ctc-surface-hover);
+}
+
+.ctc-panel-foot-btn img {
+	width: 28px;
+	height: 28px;
+	border-radius: var(--ctc-r);
+	object-fit: cover;
+}
+
+/* Resizer handle */
+#sidebar-resizer {
+	border-color: transparent !important;
+}
+
+#sidebar-resizer:hover {
+	border-color: var(--ctc-accent) !important;
+}
+
+/* ---- Page header --------------------------------------------------------- */
+
+.ctc-page-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: var(--ctc-header-h);
+	padding: 0 var(--ctc-gutter);
+	border-bottom: var(--ctc-hairline) solid var(--ctc-line);
+	background: var(--ctc-surface);
+	flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+	.ctc-page-header {
+		padding: 0 12px;
+	}
+}
+
+.ctc-page-header-lead {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	flex: 1;
+}
+
+.ctc-page-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.ctc-page-eyebrow {
+	font-size: var(--ctc-fs-2xs);
+	font-weight: 600;
+	letter-spacing: var(--ctc-track-caps);
+	text-transform: uppercase;
+	color: var(--ctc-text-3);
+	line-height: 1.2;
+}
+
+.ctc-page-title {
+	font-size: var(--ctc-fs-md);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--ctc-text);
+	line-height: 1.25;
+	margin: 0;
+}
+
+.ctc-page-subtitle {
+	font-size: var(--ctc-fs-sm);
+	color: var(--ctc-text-3);
+	line-height: 1.3;
+}
+
+/* Breadcrumb inside headers */
+.ctc-crumbs {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: var(--ctc-fs);
+	color: var(--ctc-text-3);
+}
+
+.ctc-crumbs a {
+	color: var(--ctc-text-3);
+	text-decoration: none;
+}
+
+.ctc-crumbs a:hover {
+	color: var(--ctc-text);
+}
+
+.ctc-crumbs-sep {
+	color: var(--ctc-text-4);
+}
+
+.ctc-crumbs-current {
+	color: var(--ctc-text);
+	font-weight: 600;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---- Page body scaffolding ----------------------------------------------- */
+
+/* CTC-owned pages sit beside the conversations panel exactly like upstream
+   pages do (`md:max-w-[calc(100%-var(--sidebar-width))]`). The panel's outer
+   element carries `data-state` mirroring `$showSidebar`. */
+@media (min-width: 768px) {
+	#sidebar[data-state='true'] ~ #main-content .ctc-page,
+	#sidebar[data-state='true'] ~ #main-content .ctc-collab {
+		max-width: calc(100% - var(--sidebar-width));
+	}
+}
+
+.ctc-page {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	max-height: 100dvh;
+	min-width: 0;
+	width: 100%;
+	background: var(--ctc-bg);
+}
+
+.ctc-page-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.ctc-page-inner {
+	width: 100%;
+	max-width: var(--ctc-page-w);
+	margin: 0 auto;
+	padding: var(--ctc-gutter);
+}
+
+.ctc-page-inner-narrow {
+	max-width: var(--ctc-reading-w);
+}
+
+@media (max-width: 767px) {
+	.ctc-page-inner {
+		padding: 16px 12px 32px;
+	}
+}
+
+.ctc-section {
+	margin-top: 28px;
+}
+
+.ctc-section:first-child {
+	margin-top: 0;
+}
+
+.ctc-section-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.ctc-section-title {
+	font-size: var(--ctc-fs);
+	font-weight: 600;
+	color: var(--ctc-text);
+}
+
+.ctc-section-link {
+	font-size: var(--ctc-fs-sm);
+	font-weight: 500;
+	color: var(--ctc-accent-text);
+	text-decoration: none;
+}
+
+.ctc-section-link:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+/* ---- Update toast (upstream) -------------------------------------------- */
+
+.ctc-shell .absolute.bottom-8.right-8 {
+	display: none;
+}

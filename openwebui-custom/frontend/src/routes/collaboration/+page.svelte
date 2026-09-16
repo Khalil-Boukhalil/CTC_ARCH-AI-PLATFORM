@@ -2,7 +2,7 @@
 	/**
 	 * CTC-ARCH Shared Projects.
 	 *
-	 * Premium UI over the existing collaboration V1/V2/V3 backend. Every request,
+	 * Premium UI v2 over the existing collaboration V1/V2/V3 backend. Every request,
 	 * WebSocket message type, reconnect timing, optimistic-concurrency `version`
 	 * and RBAC check below is unchanged from the previous implementation — only
 	 * the information architecture and presentation are new.
@@ -11,6 +11,8 @@
 	import { toast } from 'svelte-sonner';
 	import { user } from '$lib/stores';
 	import Markdown from '$lib/components/chat/Messages/Markdown.svelte';
+	import PageHeader from '$lib/ctc/PageHeader.svelte';
+	import Icon from '$lib/ctc/Icon.svelte';
 	import {
 		addMember, addReaction, archiveProject, cancelAiJob, collaborationSocket, createChat, createProject,
 		deleteProjectFile, downloadProjectFile, getActivity, getCollaborationAnalytics, getProject,
@@ -53,7 +55,8 @@
 	let selfId = '';
 
 	/* ---- presentation-only state ---- */
-	let tab: 'chats' | 'files' | 'members' | 'activity' | 'insights' = 'chats';
+	let tab: 'overview' | 'chats' | 'files' | 'members' | 'activity' | 'insights' = 'overview';
+	let projectQuery = '';
 	let chatConnection: 'online' | 'reconnecting' = 'online';
 	let showNotifications = false;
 	let showProjectMenu = false;
@@ -181,6 +184,7 @@
 	async function selectProject(item: any) {
 		closeSocket(); closeProjectSocket(); selectedChat = null; messages = []; presence = []; projectPresence = []; activity = [];
 		railOpen = false;
+		tab = 'overview';
 		project = await getProject(token(), item.id);
 		activity = await getActivity(token(), item.id).catch(() => []);
 		files = await listFiles(token(), item.id).catch(() => []);
@@ -529,152 +533,138 @@
 <svelte:window on:keydown={(e) => { if (e.key === 'Escape') { closeOverlays(); dialog = null; } }} />
 
 <div class="ctc-collab">
-	<!-- ================= Top bar ================= -->
-	<header class="ctc-collab-topbar">
-		<div class="flex min-w-0 items-center gap-2">
-			<button
-				class="ctc-btn ctc-btn-ghost lg:hidden"
-				aria-label="Show projects"
-				on:click={() => (railOpen = !railOpen)}
-			>
-				<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-					<path stroke-linecap="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5" />
-				</svg>
-			</button>
-			<div class="min-w-0">
-				<div class="ctc-eyebrow">Collaboration</div>
-				<h1 class="ctc-collab-title truncate">Shared Projects</h1>
-			</div>
-		</div>
-
-		<div class="relative flex items-center gap-2">
+	<!-- ================= Page header ================= -->
+	<PageHeader eyebrow="Collaboration" title="Shared Projects">
+		<svelte:fragment slot="status">
 			{#if selectedChat}
-				<span class="ctc-connection hidden sm:inline-flex" data-state={chatConnection}>
-					<span class="ctc-connection-dot"></span>
+				<span class="ctc-status" data-state={chatConnection === 'online' ? 'live' : 'reconnecting'}>
+					<span class="ctc-status-dot"></span>
 					{chatConnection === 'online' ? 'Live' : 'Reconnecting…'}
 				</span>
 			{/if}
+		</svelte:fragment>
 
+		<svelte:fragment slot="actions">
 			<button
-				class="ctc-btn ctc-btn-ghost relative"
-				aria-label="Notifications"
-				aria-expanded={showNotifications}
-				on:click={() => { showNotifications = !showNotifications; showProjectMenu = false; }}
+				class="ctc-icon-btn lg:hidden"
+				aria-label="Show projects"
+				aria-pressed={railOpen}
+				on:click={() => (railOpen = !railOpen)}
 			>
-				<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-					<path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a24 24 0 0 0 5.454-1.31A8.97 8.97 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.97 8.97 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24 24 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
-				</svg>
-				{#if unread.notifications}
-					<span class="ctc-count ctc-count-alert absolute -right-0.5 -top-0.5">{unread.notifications}</span>
-				{/if}
+				<Icon name="list" size={16} />
 			</button>
 
-			{#if showNotifications || showProjectMenu}
-				<!-- Click-away layer for the header and project dropdowns. -->
-				<div
-					class="fixed inset-0 z-20"
-					role="presentation"
-					on:click={closeOverlays}
-				></div>
-			{/if}
-
-			{#if showNotifications}
-				<div class="ctc-notifications ctc-pop absolute right-0 top-full z-30 mt-2" role="menu">
-					<div class="px-3 pb-2 pt-1.5 ctc-eyebrow">Notifications</div>
-					{#if notifications.length}
-						{#each notifications as item (item.id)}
-							<button
-								class="ctc-notification"
-								data-unread={!item.read_at}
-								on:click={() => openNotification(item)}
-							>
-								<div class="ctc-notification-title">{notificationSentence(item)}</div>
-								<div class="ctc-notification-time" title={exactTime(item.created_at)}>
-									{relativeTime(item.created_at)}
-								</div>
-							</button>
-						{/each}
-					{:else}
-						<div class="px-3 py-6 text-center text-[13px] text-gray-500 dark:text-gray-400">
-							You are all caught up.
-						</div>
+			<div class="relative">
+				<button
+					class="ctc-icon-btn"
+					aria-label="Notifications"
+					aria-expanded={showNotifications}
+					on:click={() => { showNotifications = !showNotifications; showProjectMenu = false; }}
+				>
+					<Icon name="bell" size={16} />
+					{#if unread.notifications}
+						<span class="ctc-count ctc-count-alert absolute -right-1 -top-1">{unread.notifications}</span>
 					{/if}
-				</div>
-			{/if}
-		</div>
-	</header>
+				</button>
+
+				{#if showNotifications}
+					<div class="ctc-notifications ctc-pop absolute right-0 top-full z-30 mt-2" role="menu">
+						<div class="ctc-menu-label">Notifications</div>
+						{#if notifications.length}
+							{#each notifications as item (item.id)}
+								<button
+									class="ctc-notification"
+									data-unread={!item.read_at}
+									on:click={() => openNotification(item)}
+								>
+									<div class="ctc-notification-title">{notificationSentence(item)}</div>
+									<div class="ctc-notification-time" title={exactTime(item.created_at)}>
+										{relativeTime(item.created_at)}
+									</div>
+								</button>
+							{/each}
+						{:else}
+							<div class="ctc-empty ctc-empty-compact">
+								<div class="ctc-empty-title">You are all caught up</div>
+							</div>
+						{/if}
+					</div>
+				{/if}
+			</div>
+
+			<button class="ctc-btn ctc-btn-primary" on:click={() => (showNewProject = true)}>
+				<Icon name="plus" size={14} strokeWidth={2} />
+				New project
+			</button>
+		</svelte:fragment>
+	</PageHeader>
+
+	{#if showNotifications || showProjectMenu}
+		<!-- Click-away layer for the header and project dropdowns. -->
+		<div class="fixed inset-0 z-20" role="presentation" on:click={closeOverlays}></div>
+	{/if}
 
 	{#if loading}
 		<!-- ================= Loading ================= -->
 		<div class="ctc-collab-body">
 			<aside class="ctc-collab-rail hidden lg:flex">
-				<div class="ctc-rail-head"><div class="ctc-skeleton h-4 w-24"></div></div>
-				<div class="ctc-rail-scroll space-y-2">
+				<div class="ctc-collab-rail-head"><div class="ctc-skeleton h-3 w-20"></div></div>
+				<div class="ctc-collab-rail-scroll space-y-2">
 					{#each Array(5) as _}
 						<div class="ctc-skeleton h-12 w-full"></div>
 					{/each}
 				</div>
 			</aside>
-			<div class="flex flex-col gap-4 p-6">
-				<div class="ctc-skeleton h-7 w-56"></div>
-				<div class="ctc-skeleton h-4 w-80"></div>
-				<div class="ctc-skeleton h-40 w-full"></div>
+			<div class="ctc-collab-main">
+				<div class="ctc-collab-project-header" style="padding-bottom: 16px">
+					<div class="ctc-skeleton h-6 w-56"></div>
+					<div class="ctc-skeleton mt-3 h-3 w-80"></div>
+				</div>
+				<div class="ctc-collab-content">
+					<div class="ctc-collab-overview">
+						{#each Array(3) as _}<div class="ctc-skeleton h-20 w-full"></div>{/each}
+					</div>
+				</div>
 			</div>
 		</div>
 	{:else}
 		<div class="ctc-collab-body">
 			<!-- ================= Project rail ================= -->
 			<aside class="ctc-collab-rail {railOpen ? 'flex' : 'hidden lg:flex'}">
-				<div class="ctc-rail-head">
-					<span class="ctc-eyebrow">Projects</span>
-					<button class="ctc-btn ctc-btn-ghost" on:click={() => (showNewProject = !showNewProject)}>
-						<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-							<path stroke-linecap="round" d="M12 5v14M5 12h14" />
-						</svg>
-						New
-					</button>
+				<div class="ctc-collab-rail-head">
+					<span class="ctc-panel-heading">Projects</span>
+					<span class="ctc-count">{projects.length}</span>
 				</div>
 
-				{#if showNewProject}
-					<form class="px-3 pb-3" on:submit|preventDefault={submitProject}>
-						<label class="ctc-label" for="new-project-name">Project name</label>
-						<input
-							id="new-project-name"
-							class="ctc-field"
-							bind:value={projectName}
-							placeholder="e.g. Marina Tower — Fit-out"
-						/>
-						<div class="mt-2 flex gap-2">
-							<button class="ctc-btn ctc-btn-primary" type="submit" disabled={!projectName.trim()}>
-								Create project
-							</button>
-							<button class="ctc-btn ctc-btn-secondary" type="button" on:click={() => (showNewProject = false)}>
-								Cancel
-							</button>
+				{#if projects.length > 6}
+					<div class="px-2 pt-2">
+						<div class="ctc-search">
+							<Icon name="search" />
+							<input class="ctc-field" type="search" placeholder="Filter projects" bind:value={projectQuery} aria-label="Filter projects" />
 						</div>
-					</form>
+					</div>
 				{/if}
 
-				<div class="ctc-rail-scroll">
+				<div class="ctc-collab-rail-scroll">
 					{#if projects.length}
-						{#each projects as item (item.id)}
+						{#each projects.filter((item) => !projectQuery.trim() || item.name.toLowerCase().includes(projectQuery.trim().toLowerCase())) as item (item.id)}
 							<button
-								class="ctc-project"
+								class="ctc-collab-project"
 								data-active={project?.id === item.id}
 								on:click={() => selectProject(item)}
 							>
 								<div class="flex items-start justify-between gap-2">
-									<span class="ctc-project-name truncate">{item.name}</span>
+									<span class="ctc-collab-project-name ctc-truncate">{item.name}</span>
 									{#if unread.projects[item.id]}
-										<span class="ctc-count mt-0.5">{unread.projects[item.id]}</span>
+										<span class="ctc-count ctc-count-alert mt-0.5">{unread.projects[item.id]}</span>
 									{/if}
 								</div>
-								<div class="ctc-project-meta">
+								<div class="ctc-collab-project-meta">
 									<span class="capitalize">{item.current_user_role}</span>
-									<span class="ctc-project-meta-dot"></span>
+									<span class="ctc-collab-project-meta-dot"></span>
 									<span title={exactTime(item.updated_at)}>{relativeTime(item.updated_at)}</span>
 									{#if item.archived_at}
-										<span class="ctc-project-meta-dot"></span>
+										<span class="ctc-collab-project-meta-dot"></span>
 										<span>Archived</span>
 									{/if}
 								</div>
@@ -690,51 +680,56 @@
 			</aside>
 
 			<!-- ================= Project workspace ================= -->
-			<section class="flex min-h-0 min-w-0 flex-col">
+			<section class="ctc-collab-main">
 				{#if !project}
-					<div class="ctc-empty">
-						<div class="ctc-empty-icon">
-							<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-								<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9.75h16.5M3.75 6.75A1.5 1.5 0 0 1 5.25 5.25h4.19a1.5 1.5 0 0 1 1.06.44l1.06 1.06h7.19a1.5 1.5 0 0 1 1.5 1.5v9.75a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5Z" />
-							</svg>
+					<div class="ctc-collab-content">
+						<div class="ctc-panel">
+							<div class="ctc-empty">
+								<div class="ctc-empty-icon"><Icon name="shared" size={18} /></div>
+								<div class="ctc-empty-title">No shared project selected</div>
+								<p class="ctc-empty-text">
+									Shared projects give a team one place for chats, files and decisions, with owner,
+									editor and viewer access.
+								</p>
+								<div class="ctc-empty-actions">
+									<button class="ctc-btn ctc-btn-primary" on:click={() => (showNewProject = true)}>
+										<Icon name="plus" size={14} strokeWidth={2} />
+										Create a shared project
+									</button>
+								</div>
+							</div>
 						</div>
-						<div class="ctc-empty-title">No shared project selected</div>
-						<p class="ctc-empty-text">
-							Shared projects give your team one place for chats, files and decisions —
-							with owner, editor and viewer access.
-						</p>
 					</div>
 				{:else}
 					<!-- Project header -->
-					<div class="ctc-project-header">
+					<div class="ctc-collab-project-header">
 						<div class="flex flex-wrap items-start justify-between gap-3">
-							<div class="min-w-0">
+							<div class="min-w-0 flex-1">
 								<div class="flex flex-wrap items-center gap-2">
-									<h2 class="ctc-project-heading truncate">{project.name}</h2>
-									<span class="ctc-badge capitalize">{project.current_user_role}</span>
+									<h2 class="ctc-collab-project-title">{project.name}</h2>
+									<span class="ctc-badge ctc-badge-accent capitalize">{project.current_user_role}</span>
 									{#if archived}
-										<span class="ctc-badge ctc-badge-gold">Archived</span>
+										<span class="ctc-badge ctc-badge-warning">Archived</span>
 									{/if}
 								</div>
-								<p class="mt-1 text-[12px] text-gray-500 dark:text-gray-400">
-									{members.length}
-									{members.length === 1 ? 'member' : 'members'} ·
-									{chats.length}
-									{chats.length === 1 ? 'shared chat' : 'shared chats'} ·
-									updated <span title={exactTime(project.updated_at)}>{relativeTime(project.updated_at)}</span>
-								</p>
+								<div class="ctc-collab-project-sub">
+									<span><Icon name="users" size={12} /> {members.length} {members.length === 1 ? 'member' : 'members'}</span>
+									<span><Icon name="chats" size={12} /> {chats.length} {chats.length === 1 ? 'shared chat' : 'shared chats'}</span>
+									<span><Icon name="file" size={12} /> {files.length} {files.length === 1 ? 'file' : 'files'}</span>
+									<span title={exactTime(project.updated_at)}>Updated {relativeTime(project.updated_at)}</span>
+								</div>
 							</div>
 
 							<div class="flex items-center gap-3">
 								{#if projectPresence.length}
-									<div class="flex -space-x-2" aria-label={`${projectPresence.length} viewing this project`}>
+									<div class="ctc-avatar-stack" aria-label={`${projectPresence.length} viewing this project`}>
 										{#each projectPresence.slice(0, 5) as person}
 											<span class="ctc-avatar ctc-avatar-online" title={`${person.name} is viewing this project`}>
 												{initials(person.name)}
 											</span>
 										{/each}
 										{#if projectPresence.length > 5}
-											<span class="ctc-avatar" title="More viewers">+{projectPresence.length - 5}</span>
+											<span class="ctc-avatar ctc-avatar-soft" title="More viewers">+{projectPresence.length - 5}</span>
 										{/if}
 									</div>
 								{/if}
@@ -748,20 +743,19 @@
 											on:click={() => { showProjectMenu = !showProjectMenu; showNotifications = false; }}
 										>
 											Manage
-											<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-												<path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
-											</svg>
+											<Icon name="chevronDown" size={13} />
 										</button>
 										{#if showProjectMenu}
-											<div class="ctc-card ctc-pop absolute right-0 z-30 mt-1.5 w-56 p-1 shadow-lg" role="menu">
-												<button class="ctc-btn ctc-btn-ghost ctc-menu-item" on:click={() => { showProjectMenu = false; editProject(); }}>
-													Rename project
+											<div class="ctc-pop ctc-menu absolute right-0 z-30 mt-1.5" role="menu">
+												<button class="ctc-menu-item" on:click={() => { showProjectMenu = false; editProject(); }}>
+													<Icon name="edit" size={14} /> Rename project
 												</button>
-												<button class="ctc-btn ctc-btn-ghost ctc-menu-item" on:click={() => { showProjectMenu = false; transfer(); }} disabled={members.length < 2}>
-													Transfer ownership
+												<button class="ctc-menu-item" on:click={() => { showProjectMenu = false; transfer(); }} disabled={members.length < 2}>
+													<Icon name="users" size={14} /> Transfer ownership
 												</button>
 												<hr class="ctc-divider my-1" />
-												<button class="ctc-btn ctc-btn-ghost ctc-menu-item" on:click={() => { showProjectMenu = false; toggleArchive(); }}>
+												<button class="ctc-menu-item {archived ? '' : 'ctc-menu-item-danger'}" on:click={() => { showProjectMenu = false; toggleArchive(); }}>
+													<Icon name="archive" size={14} />
 													{archived ? 'Restore project' : 'Archive project'}
 												</button>
 											</div>
@@ -779,13 +773,16 @@
 								</span>
 							</div>
 						{:else if !canWrite()}
-							<div class="ctc-alert mt-3">
+							<div class="ctc-alert ctc-alert-info mt-3">
 								<span>You have viewer access. You can read everything here but cannot post or upload.</span>
 							</div>
 						{/if}
 
 						<!-- Project navigation -->
 						<div class="ctc-tabs" role="tablist" aria-label="Project sections">
+							<button class="ctc-tab" role="tab" aria-selected={tab === 'overview'} on:click={() => openTab('overview')}>
+								Overview
+							</button>
 							<button class="ctc-tab" role="tab" aria-selected={tab === 'chats'} on:click={() => openTab('chats')}>
 								Chats <span class="ctc-tab-count">{chats.length}</span>
 							</button>
@@ -806,26 +803,160 @@
 						</div>
 					</div>
 
+					<!-- ================= Overview ================= -->
+					{#if tab === 'overview'}
+						<div class="ctc-collab-scroll">
+							<div class="ctc-collab-content">
+								<div class="ctc-collab-overview">
+									<div class="ctc-stat">
+										<div class="ctc-stat-label">Shared chats</div>
+										<div class="ctc-stat-value">{chats.length}</div>
+										<div class="ctc-stat-note">
+											{#if unread.projects[project.id]}{unread.projects[project.id]} unread{:else}All read{/if}
+										</div>
+									</div>
+									<div class="ctc-stat">
+										<div class="ctc-stat-label">Files</div>
+										<div class="ctc-stat-value">{files.length}</div>
+										<div class="ctc-stat-note">
+											{#if files[0]}Latest {relativeTime(files[0].created_at)}{:else}None uploaded{/if}
+										</div>
+									</div>
+									<div class="ctc-stat">
+										<div class="ctc-stat-label">Team</div>
+										<div class="ctc-stat-value">{members.length}</div>
+										<div class="ctc-stat-note">
+											{members.filter((m) => m.role === 'owner').length} owner ·
+											{members.filter((m) => m.role === 'editor').length} editors ·
+											{members.filter((m) => m.role === 'viewer').length} viewers
+										</div>
+									</div>
+								</div>
+
+								<div class="ctc-home-columns" style="margin-top: 20px">
+									<section class="ctc-section" style="margin-top: 0">
+										<div class="ctc-section-head">
+											<h3 class="ctc-section-title">Recent shared chats</h3>
+											<button class="ctc-section-link" on:click={() => openTab('chats')}>All chats</button>
+										</div>
+										<div class="ctc-panel">
+											{#if chats.length}
+												{#each [...chats].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()).slice(0, 5) as chat (chat.id)}
+													<button class="ctc-row ctc-row-compact w-full text-start" on:click={() => selectChat(chat)}>
+														<span class="ctc-avatar ctc-avatar-sm ctc-avatar-soft"><Icon name="chats" size={12} /></span>
+														<span class="min-w-0 flex-1">
+															<span class="ctc-row-title ctc-truncate block">{chat.title}</span>
+														</span>
+														{#if unread.chats[chat.id]}
+															<span class="ctc-count ctc-count-alert">{unread.chats[chat.id]}</span>
+														{/if}
+														<span class="ctc-row-meta" title={exactTime(chat.updated_at)}>{relativeTime(chat.updated_at)}</span>
+													</button>
+												{/each}
+											{:else}
+												<div class="ctc-empty ctc-empty-compact">
+													<div class="ctc-empty-title">No shared chats yet</div>
+													{#if canWrite() && !archived}
+														<div class="ctc-empty-actions">
+															<button class="ctc-btn ctc-btn-secondary ctc-btn-sm" on:click={() => { openTab('chats'); showNewChat = true; }}>
+																New shared chat
+															</button>
+														</div>
+													{/if}
+												</div>
+											{/if}
+										</div>
+									</section>
+
+									<section class="ctc-section" style="margin-top: 0">
+										<div class="ctc-section-head">
+											<h3 class="ctc-section-title">Recent files</h3>
+											<button class="ctc-section-link" on:click={() => openTab('files')}>All files</button>
+										</div>
+										<div class="ctc-panel">
+											{#if files.length}
+												{#each files.slice(0, 5) as item (item.id)}
+													<div class="ctc-row ctc-row-compact">
+														<span class="ctc-avatar ctc-avatar-sm ctc-avatar-soft"><Icon name="file" size={12} /></span>
+														<span class="min-w-0 flex-1">
+															<span class="ctc-row-title ctc-truncate block">{item.original_name}</span>
+															<span class="ctc-row-meta">{item.uploaded_by_name ?? 'Unknown'}{#if item.size_bytes} · {fileSize(item.size_bytes)}{/if}</span>
+														</span>
+														<button class="ctc-icon-btn ctc-icon-btn-sm" aria-label="Download" on:click={() => downloadProjectFile(token(), item).catch((error) => toast.error(`${error}`))}>
+															<Icon name="download" size={14} />
+														</button>
+													</div>
+												{/each}
+											{:else}
+												<div class="ctc-empty ctc-empty-compact">
+													<div class="ctc-empty-title">No project files</div>
+												</div>
+											{/if}
+										</div>
+									</section>
+								</div>
+
+								<div class="ctc-home-columns" style="margin-top: 20px">
+									<section class="ctc-section" style="margin-top: 0">
+										<div class="ctc-section-head">
+											<h3 class="ctc-section-title">Team</h3>
+											<button class="ctc-section-link" on:click={() => openTab('members')}>Manage members</button>
+										</div>
+										<div class="ctc-panel">
+											{#each members as member (member.email)}
+												<div class="ctc-row ctc-row-compact">
+													<span class="ctc-avatar ctc-avatar-sm">{initials(member.display_name || member.email)}</span>
+													<span class="min-w-0 flex-1">
+														<span class="ctc-row-title ctc-truncate block">{member.display_name || member.email}</span>
+													</span>
+													<span class="ctc-badge capitalize">{member.role}</span>
+												</div>
+											{/each}
+										</div>
+									</section>
+
+									<section class="ctc-section" style="margin-top: 0">
+										<div class="ctc-section-head">
+											<h3 class="ctc-section-title">Latest activity</h3>
+											<button class="ctc-section-link" on:click={() => openTab('activity')}>Full activity</button>
+										</div>
+										<div class="ctc-panel" style="padding: 12px 16px 4px">
+											{#if activity.length}
+												<div class="ctc-timeline">
+													{#each activity.slice(0, 5) as event (event.id)}
+														<div class="ctc-timeline-item" data-tone={activityTone(event.action)}>
+															<div class="ctc-timeline-text"><strong>{event.actor_name}</strong> {activitySentence(event)}</div>
+															<div class="ctc-timeline-time" title={exactTime(event.created_at)}>{relativeTime(event.created_at)}</div>
+														</div>
+													{/each}
+												</div>
+											{:else}
+												<div class="ctc-empty ctc-empty-compact"><div class="ctc-empty-title">No activity yet</div></div>
+											{/if}
+										</div>
+									</section>
+								</div>
+							</div>
+						</div>
+
 					<!-- ================= Chats ================= -->
-					{#if tab === 'chats'}
+					{:else if tab === 'chats'}
 						{#if selectedChat}
-							<div class="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-2.5 dark:border-gray-850">
+							<div class="ctc-thread-header">
 								<div class="flex min-w-0 items-center gap-2">
-									<button class="ctc-btn ctc-btn-ghost" on:click={() => { closeSocket(); selectedChat = null; }}>
-										<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-											<path stroke-linecap="round" stroke-linejoin="round" d="M15 6l-6 6 6 6" />
-										</svg>
+									<button class="ctc-btn ctc-btn-ghost ctc-btn-sm" on:click={() => { closeSocket(); selectedChat = null; }}>
+										<Icon name="chevronLeft" size={14} />
 										All chats
 									</button>
-									<span class="truncate text-[14px] font-semibold">{selectedChat.title}</span>
+									<span class="ctc-thread-title">{selectedChat.title}</span>
 								</div>
 								<div class="flex items-center gap-3">
-									<span class="ctc-connection sm:hidden" data-state={chatConnection}>
-										<span class="ctc-connection-dot"></span>
+									<span class="ctc-status sm:hidden" data-state={chatConnection === 'online' ? 'live' : 'reconnecting'}>
+										<span class="ctc-status-dot"></span>
 									</span>
-									<div class="flex -space-x-2" aria-label={`${presence.length} people in this chat`}>
+									<div class="ctc-avatar-stack" aria-label={`${presence.length} people in this chat`}>
 										{#each presence.slice(0, 5) as person}
-											<span class="ctc-avatar ctc-avatar-online" title={`${person.name} is online`}>
+											<span class="ctc-avatar ctc-avatar-sm ctc-avatar-online" title={`${person.name} is online`}>
 												{initials(person.name)}
 											</span>
 										{/each}
@@ -833,10 +964,11 @@
 								</div>
 							</div>
 
-							<div bind:this={messageList} class="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-								<div class="mx-auto flex max-w-3xl flex-col gap-4">
+							<div bind:this={messageList} class="ctc-collab-scroll">
+								<div class="ctc-collab-content flex flex-col gap-5">
 									{#if !messages.length}
 										<div class="ctc-empty">
+											<div class="ctc-empty-icon"><Icon name="chats" size={18} /></div>
 											<div class="ctc-empty-title">No messages yet</div>
 											<p class="ctc-empty-text">
 												Everyone in this project sees the same messages, in the same order.
@@ -847,7 +979,7 @@
 									{#each messages as message (message.id)}
 										<article class="ctc-msg">
 											{#if message.role === 'assistant'}
-												<span class="ctc-avatar" style="background: var(--ctc-accent);" title="CTC-ARCH AI">AI</span>
+												<span class="ctc-avatar ctc-avatar-accent" title="CTC ARCH AI">AI</span>
 											{:else}
 												<span class="ctc-avatar" title={message.sender_email ?? message.sender_name}>
 													{initials(message.sender_name)}
@@ -857,7 +989,7 @@
 											<div class="ctc-msg-body">
 												<div class="ctc-msg-head">
 													<span class="ctc-msg-author">
-														{message.role === 'assistant' ? 'CTC-ARCH AI' : message.sender_name}
+														{message.role === 'assistant' ? 'CTC ARCH AI' : message.sender_name}
 													</span>
 													<span class="ctc-msg-time" title={exactTime(message.created_at)}>
 														{relativeTime(message.created_at)}
@@ -867,24 +999,28 @@
 															<span class="ctc-typing-dots"><span></span><span></span><span></span></span>
 															Generating
 														</span>
+													{:else if message.role === 'assistant' && message.status === 'pending'}
+														<span class="ctc-badge">Queued</span>
 													{:else if message.role === 'assistant' && message.status === 'failed'}
-														<span class="ctc-badge" style="color: var(--ctc-danger);">Failed</span>
+														<span class="ctc-badge ctc-badge-danger">Failed</span>
 													{:else if message.role === 'assistant' && message.status === 'cancelled'}
 														<span class="ctc-badge">Cancelled</span>
 													{/if}
 												</div>
 
 												{#if message.role === 'assistant'}
-													{#if message.status === 'pending' && !message.content}
-														<div class="flex flex-col gap-1.5 py-1">
-															<div class="ctc-skeleton h-3 w-4/5"></div>
-															<div class="ctc-skeleton h-3 w-3/5"></div>
-														</div>
-													{:else}
-														<div class="markdown-prose">
-															<Markdown id={message.id} content={message.content || ''} />
-														</div>
-													{/if}
+													<div class="ctc-msg-ai">
+														{#if message.status === 'pending' && !message.content}
+															<div class="flex flex-col gap-2 py-1">
+																<div class="ctc-skeleton h-3 w-4/5"></div>
+																<div class="ctc-skeleton h-3 w-3/5"></div>
+															</div>
+														{:else}
+															<div class="markdown-prose">
+																<Markdown id={message.id} content={message.content || ''} />
+															</div>
+														{/if}
+													</div>
 												{:else}
 													<div class="ctc-msg-text">
 														{#each mentionParts(message.content) as part}
@@ -895,35 +1031,37 @@
 													</div>
 												{/if}
 
-												<div class="ctc-reactions">
-													{#each REACTIONS as emoji}
-														{@const count = reactionCount(message.id, emoji)}
-														<button
-															class="ctc-reaction"
-															data-mine={reactedByMe(message.id, emoji)}
-															data-empty={count === 0}
-															aria-label={`React ${emoji}`}
-															on:click={() => toggleReaction(message, emoji)}
-														>
-															<span aria-hidden="true">{emoji}</span>
-															{#if count}<span>{count}</span>{/if}
-														</button>
-													{/each}
-												</div>
+												<div class="flex flex-wrap items-center gap-3">
+													<div class="ctc-reactions">
+														{#each REACTIONS as emoji}
+															{@const count = reactionCount(message.id, emoji)}
+															<button
+																class="ctc-reaction"
+																data-mine={reactedByMe(message.id, emoji)}
+																data-empty={count === 0}
+																aria-label={`React ${emoji}`}
+																on:click={() => toggleReaction(message, emoji)}
+															>
+																<span aria-hidden="true">{emoji}</span>
+																{#if count}<span>{count}</span>{/if}
+															</button>
+														{/each}
+													</div>
 
-												{#if message.role === 'assistant' && message.ai_job_id && canWrite() && ['pending', 'streaming', 'failed', 'cancelled'].includes(message.status)}
-													<button class="ctc-btn ctc-btn-link mt-1" on:click={() => controlAi(message)}>
-														{['pending', 'streaming'].includes(message.status) ? 'Cancel generation' : 'Retry generation'}
-													</button>
-												{/if}
+													{#if message.role === 'assistant' && message.ai_job_id && canWrite() && ['pending', 'streaming', 'failed', 'cancelled'].includes(message.status)}
+														<button class="ctc-btn ctc-btn-link ctc-btn-sm" style="margin-top: 8px" on:click={() => controlAi(message)}>
+															{['pending', 'streaming'].includes(message.status) ? 'Cancel generation' : 'Retry generation'}
+														</button>
+													{/if}
+												</div>
 											</div>
 										</article>
 									{/each}
 								</div>
 							</div>
 
-							<div class="border-t border-gray-100 px-5 py-3 dark:border-gray-850">
-								<div class="mx-auto max-w-3xl">
+							<div style="border-top: 1px solid var(--ctc-line); background: var(--ctc-surface);">
+								<div class="ctc-collab-content" style="padding-top: 12px; padding-bottom: 12px">
 									<div class="mb-1.5 h-4">
 										{#if typing.length}
 											<span class="ctc-typing">
@@ -947,13 +1085,11 @@
 												aria-label="Shared chat message"
 											></textarea>
 											<button class="ctc-send" type="submit" disabled={sending || !prompt.trim()} aria-label="Send message">
-												<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-													<path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-6 6m6-6 6 6" />
-												</svg>
+												<Icon name="send" size={16} strokeWidth={1.8} />
 											</button>
 										</form>
-										<p class="mt-1.5 text-[11px] text-gray-400 dark:text-gray-600">
-											Enter to send · Shift + Enter for a new line
+										<p class="mt-1.5 text-[11px]" style="color: var(--ctc-text-4)">
+											Enter to send · Shift + Enter for a new line · Messages starting with a question are answered by CTC ARCH AI for everyone
 										</p>
 									{:else}
 										<div class="ctc-alert">
@@ -967,68 +1103,66 @@
 								</div>
 							</div>
 						{:else}
-							<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-								<div class="mx-auto max-w-3xl">
-									{#if canWrite() && !archived}
-										<div class="mb-4 flex justify-end">
-											<button class="ctc-btn ctc-btn-primary" on:click={() => (showNewChat = !showNewChat)}>
+							<div class="ctc-collab-scroll">
+								<div class="ctc-collab-content">
+									<div class="ctc-section-head">
+										<h3 class="ctc-section-title">Shared chats</h3>
+										{#if canWrite() && !archived}
+											<button class="ctc-btn ctc-btn-primary ctc-btn-sm" on:click={() => (showNewChat = !showNewChat)}>
+												<Icon name="plus" size={13} strokeWidth={2} />
 												New shared chat
 											</button>
-										</div>
-										{#if showNewChat}
-											<form class="ctc-panel mb-4 p-4" on:submit|preventDefault={submitChat}>
-												<label class="ctc-label" for="new-chat-title">Chat title</label>
-												<input
-													id="new-chat-title"
-													class="ctc-field"
-													bind:value={chatTitle}
-													placeholder="e.g. BOQ review — Level 3"
-												/>
-												<div class="mt-3 flex gap-2">
-													<button class="ctc-btn ctc-btn-primary" type="submit" disabled={!chatTitle.trim()}>
-														Create chat
-													</button>
-													<button class="ctc-btn ctc-btn-secondary" type="button" on:click={() => (showNewChat = false)}>
-														Cancel
-													</button>
-												</div>
-											</form>
 										{/if}
+									</div>
+
+									{#if showNewChat && canWrite() && !archived}
+										<form class="ctc-panel mb-4" style="padding: 16px" on:submit|preventDefault={submitChat}>
+											<label class="ctc-label" for="new-chat-title">Chat title</label>
+											<input
+												id="new-chat-title"
+												class="ctc-field"
+												bind:value={chatTitle}
+												placeholder="e.g. BOQ review — Level 3"
+											/>
+											<div class="mt-3 flex gap-2">
+												<button class="ctc-btn ctc-btn-primary" type="submit" disabled={!chatTitle.trim()}>
+													Create chat
+												</button>
+												<button class="ctc-btn ctc-btn-secondary" type="button" on:click={() => (showNewChat = false)}>
+													Cancel
+												</button>
+											</div>
+										</form>
 									{/if}
 
 									{#if chats.length}
-										<div class="ctc-panel px-4">
+										<div class="ctc-panel">
 											{#each chats as chat (chat.id)}
 												<button class="ctc-row w-full text-start" on:click={() => selectChat(chat)}>
-													<span class="ctc-avatar" style="background: var(--ctc-surface-sunken); color: var(--ctc-text-muted);">
-														<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-															<path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5m-6.5 6L4 21V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H8.2Z" />
-														</svg>
-													</span>
+													<span class="ctc-avatar ctc-avatar-soft"><Icon name="chats" size={14} /></span>
 													<span class="min-w-0 flex-1">
-														<span class="ctc-row-title block truncate">{chat.title}</span>
+														<span class="ctc-row-title block ctc-truncate">{chat.title}</span>
 														<span class="ctc-row-meta block" title={exactTime(chat.updated_at)}>
 															Updated {relativeTime(chat.updated_at)}
 														</span>
 													</span>
 													{#if unread.chats[chat.id]}
-														<span class="ctc-count">{unread.chats[chat.id]}</span>
+														<span class="ctc-count ctc-count-alert">{unread.chats[chat.id]}</span>
 													{/if}
+													<Icon name="chevronRight" size={14} className="ctc-faint" />
 												</button>
 											{/each}
 										</div>
 									{:else}
-										<div class="ctc-empty">
-											<div class="ctc-empty-icon">
-												<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-													<path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5m-6.5 6L4 21V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H8.2Z" />
-												</svg>
+										<div class="ctc-panel">
+											<div class="ctc-empty">
+												<div class="ctc-empty-icon"><Icon name="chats" size={18} /></div>
+												<div class="ctc-empty-title">No shared chats yet</div>
+												<p class="ctc-empty-text">
+													Start a shared chat so the whole project team sees the same conversation
+													and the same AI answers.
+												</p>
 											</div>
-											<div class="ctc-empty-title">No shared chats yet</div>
-											<p class="ctc-empty-text">
-												Start a shared chat so the whole project team sees the same conversation
-												and the same AI answers.
-											</p>
 										</div>
 									{/if}
 								</div>
@@ -1037,9 +1171,9 @@
 
 					<!-- ================= Files ================= -->
 					{:else if tab === 'files'}
-						<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+						<div class="ctc-collab-scroll">
 							<div
-								class="mx-auto max-w-3xl"
+								class="ctc-collab-content"
 								role="region"
 								aria-label="Project files"
 								on:dragover|preventDefault={() => (fileDragOver = true)}
@@ -1047,63 +1181,65 @@
 								on:drop|preventDefault={onFileDrop}
 							>
 								{#if canWrite() && !archived}
-									<label
-										class="mb-4 flex cursor-pointer flex-col items-center justify-center rounded-[var(--ctc-radius-lg)] border border-dashed p-6 text-center transition"
-										style="border-color: {fileDragOver ? 'var(--ctc-accent)' : 'var(--ctc-line-strong)'}; background: {fileDragOver ? 'var(--ctc-accent-tint)' : 'transparent'}"
-									>
-										<svg class="size-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-											<path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V4.5m0 0L7.5 9M12 4.5 16.5 9M4.5 16.5v1.75A2.25 2.25 0 0 0 6.75 20.5h10.5a2.25 2.25 0 0 0 2.25-2.25V16.5" />
-										</svg>
-										<span class="mt-2 text-[13px] font-medium">Drop a file here, or browse</span>
-										<span class="mt-0.5 text-[12px] text-gray-500 dark:text-gray-400">
-											Files are shared with every member of this project. Up to 25 MB.
-										</span>
+									<label class="ctc-dropzone mb-4" data-over={fileDragOver}>
+										<Icon name="upload" size={18} />
+										<span class="ctc-dropzone-title">Drop files here, or browse</span>
+										<span>Shared with every member of this project. Up to 25 MB per file.</span>
 										<input class="hidden" type="file" multiple on:change={upload} />
 									</label>
 								{/if}
 
 								{#if files.length}
-									<div class="ctc-panel px-4">
-										{#each files as item (item.id)}
-											<div class="ctc-row">
-												<span class="ctc-avatar" style="background: var(--ctc-surface-sunken); color: var(--ctc-text-muted);">
-													<svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-														<path stroke-linecap="round" stroke-linejoin="round" d="M14 3.5v4a1 1 0 0 0 1 1h4M6 3.5h8L19.5 9v10.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 6 3.5Z" />
-													</svg>
-												</span>
-												<div class="min-w-0 flex-1">
-													<div class="ctc-row-title truncate">{item.original_name}</div>
-													<div class="ctc-row-meta">
-														{item.uploaded_by_name ?? 'Unknown'} ·
-														<span title={exactTime(item.created_at)}>{relativeTime(item.created_at)}</span>
-														{#if item.size_bytes} · {fileSize(item.size_bytes)}{/if}
-													</div>
-												</div>
-												<div class="ctc-row-actions">
-													<button
-														class="ctc-btn ctc-btn-ghost"
-														on:click={() => downloadProjectFile(token(), item).catch((error) => toast.error(`${error}`))}
-													>
-														Download
-													</button>
-													{#if canWrite() && !archived}
-														<button class="ctc-btn ctc-btn-danger" on:click={() => removeFile(item)}>Remove</button>
-													{/if}
-												</div>
-											</div>
-										{/each}
+									<div class="ctc-panel">
+										<div class="ctc-table-wrap">
+											<table class="ctc-table">
+												<thead>
+													<tr>
+														<th scope="col">File</th>
+														<th scope="col">Uploaded by</th>
+														<th scope="col">Date</th>
+														<th scope="col" class="ctc-th-num">Size</th>
+														<th scope="col"><span class="sr-only">Actions</span></th>
+													</tr>
+												</thead>
+												<tbody>
+													{#each files as item (item.id)}
+														<tr>
+															<td>
+																<div class="flex items-center gap-2 min-w-0">
+																	<Icon name="file" size={14} className="ctc-faint" />
+																	<span class="ctc-truncate" style="max-width: 28rem" title={item.original_name}>{item.original_name}</span>
+																</div>
+															</td>
+															<td class="ctc-td-muted">{item.uploaded_by_name ?? 'Unknown'}</td>
+															<td class="ctc-td-muted" title={exactTime(item.created_at)}>{relativeTime(item.created_at)}</td>
+															<td class="ctc-td-num ctc-td-muted">{item.size_bytes ? fileSize(item.size_bytes) : '—'}</td>
+															<td class="ctc-td-num">
+																<div class="ctc-row-actions justify-end">
+																	<button class="ctc-btn ctc-btn-ghost ctc-btn-sm" on:click={() => downloadProjectFile(token(), item).catch((error) => toast.error(`${error}`))}>
+																		<Icon name="download" size={13} />
+																		Download
+																	</button>
+																	{#if canWrite() && !archived}
+																		<button class="ctc-btn ctc-btn-danger ctc-btn-sm" on:click={() => removeFile(item)}>Remove</button>
+																	{/if}
+																</div>
+															</td>
+														</tr>
+													{/each}
+												</tbody>
+											</table>
+										</div>
 									</div>
 								{:else}
-									<div class="ctc-empty">
-										<div class="ctc-empty-icon">
-											<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-												<path stroke-linecap="round" stroke-linejoin="round" d="M14 3.5v4a1 1 0 0 0 1 1h4M6 3.5h8L19.5 9v10.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 6 3.5Z" />
-											</svg>
+									<div class="ctc-panel">
+										<div class="ctc-empty">
+											<div class="ctc-empty-icon"><Icon name="file" size={18} /></div>
+											<div class="ctc-empty-title">No project files</div>
+											<p class="ctc-empty-text">
+												Drawings, specifications and reports uploaded here stay inside this project.
+											</p>
 										</div>
-										<div class="ctc-empty-title">No project files</div>
-										<p class="ctc-empty-text">
-											Drawings, specifications and reports uploaded here stay inside this project.
-										</p>
 									</div>
 								{/if}
 							</div>
@@ -1111,117 +1247,141 @@
 
 					<!-- ================= Members ================= -->
 					{:else if tab === 'members'}
-						<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-							<div class="mx-auto max-w-3xl">
-								{#if isOwner() && !archived}
-									<div class="mb-4 flex justify-end">
-										<button class="ctc-btn ctc-btn-primary" on:click={() => (showAddMember = !showAddMember)}>
+						<div class="ctc-collab-scroll">
+							<div class="ctc-collab-content">
+								<div class="ctc-section-head">
+									<h3 class="ctc-section-title">Members and access</h3>
+									{#if isOwner() && !archived}
+										<button class="ctc-btn ctc-btn-primary ctc-btn-sm" on:click={() => (showAddMember = !showAddMember)}>
+											<Icon name="plus" size={13} strokeWidth={2} />
 											Add member
 										</button>
-									</div>
-									{#if showAddMember}
-										<form class="ctc-panel mb-4 p-4" on:submit|preventDefault={submitMember}>
-											<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
-												<div>
-													<label class="ctc-label" for="member-email">Work email</label>
-													<input
-														id="member-email"
-														class="ctc-field"
-														type="email"
-														bind:value={memberEmail}
-														placeholder="colleague@ctc-arch.com"
-													/>
-												</div>
-												<div>
-													<label class="ctc-label" for="member-role">Access</label>
-													<select id="member-role" class="ctc-field" bind:value={memberRole}>
-														<option value="editor">Editor</option>
-														<option value="viewer">Viewer</option>
-													</select>
-												</div>
-											</div>
-											<p class="mt-2 text-[12px] text-gray-500 dark:text-gray-400">
-												Editors can post and upload. Viewers can read everything.
-											</p>
-											<div class="mt-3 flex gap-2">
-												<button class="ctc-btn ctc-btn-primary" type="submit" disabled={!memberEmail.trim()}>
-													Add member
-												</button>
-												<button class="ctc-btn ctc-btn-secondary" type="button" on:click={() => (showAddMember = false)}>
-													Cancel
-												</button>
-											</div>
-										</form>
 									{/if}
-								{/if}
+								</div>
 
-								<div class="ctc-panel px-4">
-									{#each members as member (member.email)}
-										<div class="ctc-row">
-											<span class="ctc-avatar">{initials(member.display_name || member.email)}</span>
-											<div class="min-w-0 flex-1">
-												<div class="ctc-row-title truncate">{member.display_name || member.email}</div>
-												<div class="ctc-row-meta truncate">{member.email}</div>
+								{#if showAddMember && isOwner() && !archived}
+									<form class="ctc-panel mb-4" style="padding: 16px" on:submit|preventDefault={submitMember}>
+										<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
+											<div>
+												<label class="ctc-label" for="member-email">Work email</label>
+												<input
+													id="member-email"
+													class="ctc-field"
+													type="email"
+													bind:value={memberEmail}
+													placeholder="colleague@ctc-arch.com"
+												/>
 											</div>
-											{#if isOwner() && member.role !== 'owner' && !archived}
-												<select
-													class="ctc-field ctc-field-inline"
-													value={member.role}
-													aria-label={`Access for ${member.email}`}
-													on:change={(e) => changeRole(member, e.currentTarget.value)}
-												>
+											<div>
+												<label class="ctc-label" for="member-role">Access</label>
+												<select id="member-role" class="ctc-field" bind:value={memberRole}>
 													<option value="editor">Editor</option>
 													<option value="viewer">Viewer</option>
 												</select>
-												<div class="ctc-row-actions">
-													<button class="ctc-btn ctc-btn-danger" on:click={() => confirmRemoveMember(member)}>
-														Remove
-													</button>
-												</div>
-											{:else}
-												<span class="ctc-badge capitalize">{member.role}</span>
-											{/if}
+											</div>
 										</div>
-									{/each}
+										<p class="ctc-help">Editors can post and upload. Viewers can read everything.</p>
+										<div class="mt-3 flex gap-2">
+											<button class="ctc-btn ctc-btn-primary" type="submit" disabled={!memberEmail.trim()}>
+												Add member
+											</button>
+											<button class="ctc-btn ctc-btn-secondary" type="button" on:click={() => (showAddMember = false)}>
+												Cancel
+											</button>
+										</div>
+									</form>
+								{/if}
+
+								<div class="ctc-panel">
+									<div class="ctc-table-wrap">
+										<table class="ctc-table">
+											<thead>
+												<tr>
+													<th scope="col">Member</th>
+													<th scope="col">Email</th>
+													<th scope="col">Access</th>
+													<th scope="col"><span class="sr-only">Actions</span></th>
+												</tr>
+											</thead>
+											<tbody>
+												{#each members as member (member.email)}
+													<tr>
+														<td>
+															<div class="flex items-center gap-2 min-w-0">
+																<span class="ctc-avatar ctc-avatar-sm">{initials(member.display_name || member.email)}</span>
+																<span class="ctc-truncate" style="max-width: 20rem">{member.display_name || member.email}</span>
+															</div>
+														</td>
+														<td class="ctc-td-muted"><span class="ctc-truncate block" style="max-width: 22rem">{member.email}</span></td>
+														<td>
+															{#if isOwner() && member.role !== 'owner' && !archived}
+																<select
+																	class="ctc-field ctc-field-inline"
+																	value={member.role}
+																	aria-label={`Access for ${member.email}`}
+																	on:change={(e) => changeRole(member, e.currentTarget.value)}
+																>
+																	<option value="editor">Editor</option>
+																	<option value="viewer">Viewer</option>
+																</select>
+															{:else}
+																<span class="ctc-badge {member.role === 'owner' ? 'ctc-badge-brass' : ''} capitalize">{member.role}</span>
+															{/if}
+														</td>
+														<td class="ctc-td-num">
+															{#if isOwner() && member.role !== 'owner' && !archived}
+																<button class="ctc-btn ctc-btn-danger ctc-btn-sm" on:click={() => confirmRemoveMember(member)}>
+																	Remove
+																</button>
+															{/if}
+														</td>
+													</tr>
+												{/each}
+											</tbody>
+										</table>
+									</div>
 								</div>
 							</div>
 						</div>
 
 					<!-- ================= Activity ================= -->
 					{:else if tab === 'activity'}
-						<div class="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-							<div class="mx-auto max-w-3xl">
-								{#if activity.length}
-									<div class="ctc-timeline">
-										{#each activity as event (event.id)}
-											<div class="ctc-timeline-item" data-tone={activityTone(event.action)}>
-												<div class="ctc-timeline-text">
-													<span class="font-semibold">{event.actor_name}</span>
-													{activitySentence(event)}
+						<div class="ctc-collab-scroll">
+							<div class="ctc-collab-content">
+								<div class="ctc-section-head">
+									<h3 class="ctc-section-title">Project activity</h3>
+								</div>
+								<div class="ctc-panel" style="padding: 14px 18px 6px">
+									{#if activity.length}
+										<div class="ctc-timeline">
+											{#each activity as event (event.id)}
+												<div class="ctc-timeline-item" data-tone={activityTone(event.action)}>
+													<div class="ctc-timeline-text">
+														<strong>{event.actor_name}</strong>
+														{activitySentence(event)}
+													</div>
+													<div class="ctc-timeline-time" title={exactTime(event.created_at)}>
+														{relativeTime(event.created_at)}
+													</div>
 												</div>
-												<div class="ctc-timeline-time" title={exactTime(event.created_at)}>
-													{relativeTime(event.created_at)}
-												</div>
-											</div>
-										{/each}
-									</div>
-								{:else}
-									<div class="ctc-empty">
-										<div class="ctc-empty-title">No activity yet</div>
-										<p class="ctc-empty-text">
-											Project changes, messages and AI requests will appear here.
-										</p>
-									</div>
-								{/if}
+											{/each}
+										</div>
+									{:else}
+										<div class="ctc-empty">
+											<div class="ctc-empty-title">No activity yet</div>
+											<p class="ctc-empty-text">Project changes, messages and AI requests will appear here.</p>
+										</div>
+									{/if}
+								</div>
 							</div>
 						</div>
 
 					<!-- ================= Insights (administrators) ================= -->
 					{:else if tab === 'insights'}
-						<div class="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-							<div class="mx-auto max-w-3xl">
+						<div class="ctc-collab-scroll">
+							<div class="ctc-collab-content">
 								{#if analytics}
-									<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+									<div class="ctc-grid-3">
 										<div class="ctc-stat">
 											<div class="ctc-stat-label">Active projects</div>
 											<div class="ctc-stat-value">{analytics.totals?.active_projects ?? 0}</div>
@@ -1249,32 +1409,48 @@
 									</div>
 
 									{#if analytics.ai_by_employee?.length}
-										<h3 class="ctc-eyebrow mt-6 mb-2">AI requests by employee</h3>
-										<div class="ctc-panel px-4">
-											{#each analytics.ai_by_employee as row}
-												<div class="ctc-row">
-													<span class="ctc-avatar">{initials(row.name)}</span>
-													<div class="min-w-0 flex-1">
-														<div class="ctc-row-title truncate">{row.name ?? 'Unknown'}</div>
-													</div>
-													<span class="text-[13px] font-semibold tabular-nums">{row.ai_requests}</span>
-												</div>
-											{/each}
+										<div class="ctc-section-head" style="margin-top: 24px">
+											<h3 class="ctc-section-title">AI requests by employee</h3>
+										</div>
+										<div class="ctc-panel">
+											<table class="ctc-table">
+												<thead>
+													<tr>
+														<th scope="col">Employee</th>
+														<th scope="col" class="ctc-th-num">AI requests</th>
+													</tr>
+												</thead>
+												<tbody>
+													{#each analytics.ai_by_employee as row}
+														<tr>
+															<td>
+																<div class="flex items-center gap-2">
+																	<span class="ctc-avatar ctc-avatar-sm">{initials(row.name)}</span>
+																	<span>{row.name ?? 'Unknown'}</span>
+																</div>
+															</td>
+															<td class="ctc-td-num" style="font-weight: 600">{row.ai_requests}</td>
+														</tr>
+													{/each}
+												</tbody>
+											</table>
 										</div>
 									{/if}
 
 									{#if analytics.cost_note}
-										<div class="ctc-alert mt-4">
+										<div class="ctc-alert ctc-alert-info mt-4">
 											<span>{analytics.cost_note}</span>
 										</div>
 									{/if}
 								{:else}
-									<div class="ctc-empty">
-										<div class="ctc-empty-title">Insights unavailable</div>
-										<p class="ctc-empty-text">
-											Collaboration insights need an administrator session. Try again from the
-											Admin Dashboard if this keeps happening.
-										</p>
+									<div class="ctc-panel">
+										<div class="ctc-empty">
+											<div class="ctc-empty-title">Insights unavailable</div>
+											<p class="ctc-empty-text">
+												Collaboration insights need an administrator session. Try again from the
+												administrator dashboard if this keeps happening.
+											</p>
+										</div>
 									</div>
 								{/if}
 							</div>
@@ -1285,33 +1461,62 @@
 		</div>
 	{/if}
 
+	<!-- ================= New project dialog ================= -->
+	{#if showNewProject}
+		<div class="ctc-scrim" role="presentation" on:click|self={() => (showNewProject = false)}>
+			<form class="ctc-dialog" role="dialog" aria-modal="true" aria-label="New shared project" on:submit|preventDefault={submitProject}>
+				<div class="ctc-dialog-head">
+					<h2 class="ctc-dialog-title">New shared project</h2>
+					<p class="ctc-dialog-text">You become the owner and can invite colleagues as editors or viewers.</p>
+				</div>
+				<div class="ctc-dialog-body">
+					<label class="ctc-label" for="new-project-name">Project name</label>
+					<!-- svelte-ignore a11y-autofocus -->
+					<input
+						id="new-project-name"
+						class="ctc-field"
+						bind:value={projectName}
+						placeholder="e.g. Marina Tower — Fit-out"
+						autofocus
+					/>
+				</div>
+				<div class="ctc-dialog-foot">
+					<button class="ctc-btn ctc-btn-secondary" type="button" on:click={() => (showNewProject = false)}>Cancel</button>
+					<button class="ctc-btn ctc-btn-primary" type="submit" disabled={!projectName.trim()}>Create project</button>
+				</div>
+			</form>
+		</div>
+	{/if}
+
 	<!-- ================= Dialog ================= -->
 	{#if dialog}
-		<div
-			class="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4"
-			role="presentation"
-			on:click|self={() => (dialog = null)}
-		>
-			<div class="ctc-card ctc-pop w-full max-w-sm p-5 shadow-lg" role="dialog" aria-modal="true" aria-label={dialog.title}>
-				<h2 class="text-[15px] font-semibold">{dialog.title}</h2>
-				{#if dialog.message}
-					<p class="mt-1.5 text-[13px] leading-relaxed text-gray-500 dark:text-gray-400">{dialog.message}</p>
-				{/if}
+		<div class="ctc-scrim" role="presentation" on:click|self={() => (dialog = null)}>
+			<div class="ctc-dialog {dialog.danger ? 'ctc-dialog-danger' : ''}" role="dialog" aria-modal="true" aria-label={dialog.title}>
+				<div class="ctc-dialog-head">
+					<h2 class="ctc-dialog-title">{dialog.title}</h2>
+					{#if dialog.message}
+						<p class="ctc-dialog-text">{dialog.message}</p>
+					{/if}
+				</div>
 
 				{#if dialog.kind === 'input'}
-					<label class="ctc-label mt-4" for="dialog-input">{dialog.label}</label>
-					<!-- svelte-ignore a11y-autofocus -->
-					<input id="dialog-input" class="ctc-field" bind:value={dialog.value} autofocus />
+					<div class="ctc-dialog-body">
+						<label class="ctc-label" for="dialog-input">{dialog.label}</label>
+						<!-- svelte-ignore a11y-autofocus -->
+						<input id="dialog-input" class="ctc-field" bind:value={dialog.value} autofocus />
+					</div>
 				{:else if dialog.kind === 'select'}
-					<label class="ctc-label mt-4" for="dialog-select">{dialog.label}</label>
-					<select id="dialog-select" class="ctc-field" bind:value={dialog.value}>
-						{#each dialog.options as option}
-							<option value={option.value}>{option.label}</option>
-						{/each}
-					</select>
+					<div class="ctc-dialog-body">
+						<label class="ctc-label" for="dialog-select">{dialog.label}</label>
+						<select id="dialog-select" class="ctc-field" bind:value={dialog.value}>
+							{#each dialog.options as option}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</div>
 				{/if}
 
-				<div class="mt-5 flex justify-end gap-2">
+				<div class="ctc-dialog-foot">
 					<button class="ctc-btn ctc-btn-secondary" on:click={() => (dialog = null)}>Cancel</button>
 					<button
 						class="ctc-btn {dialog.danger ? 'ctc-btn-danger-solid' : 'ctc-btn-primary'}"

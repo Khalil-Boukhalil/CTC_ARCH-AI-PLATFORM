@@ -1,0 +1,223 @@
+/* ==========================================================================
+   CTC ARCH design tokens
+   --------------------------------------------------------------------------
+   Visual direction: "the drawing office". A deep-ink primary rail, paper-grey
+   canvas, white working surfaces, hairline borders, small radii and tabular
+   numerals. Blueprint blue is the single interactive accent; brass is reserved
+   for the brand mark and a handful of highlights.
+
+   Light and dark are tuned independently — dark is not an inversion.
+   ========================================================================== */
+
+:root {
+	/* ---- Brand ----------------------------------------------------------- */
+	--ctc-ink: #0e1b29;
+	--ctc-ink-2: #14273a;
+	--ctc-blue: #1e5c88;
+	--ctc-brass: #b8862b;
+
+	/* ---- Canvas & surfaces (light) --------------------------------------- */
+	--ctc-bg: #f3f5f7;
+	--ctc-surface: #ffffff;
+	--ctc-surface-2: #f8f9fb;
+	--ctc-surface-3: #eef1f4;
+	--ctc-surface-hover: rgba(14, 27, 41, 0.045);
+	--ctc-surface-active: rgba(14, 27, 41, 0.08);
+	--ctc-overlay: rgba(14, 27, 41, 0.42);
+
+	/* ---- Lines ----------------------------------------------------------- */
+	--ctc-line: #e2e7ec;
+	--ctc-line-strong: #cbd4dc;
+	--ctc-line-soft: #edf0f3;
+
+	/* ---- Text ------------------------------------------------------------ */
+	--ctc-text: #14202b;
+	--ctc-text-2: #465665;
+	--ctc-text-3: #74848f;
+	--ctc-text-4: #a0adb8;
+	--ctc-text-on-accent: #ffffff;
+
+	/* ---- Rail (always dark, in both modes) ------------------------------- */
+	--ctc-rail-bg: #0e1b29;
+	--ctc-rail-line: rgba(255, 255, 255, 0.07);
+	--ctc-rail-text: rgba(255, 255, 255, 0.6);
+	--ctc-rail-text-strong: rgba(255, 255, 255, 0.92);
+	--ctc-rail-hover: rgba(255, 255, 255, 0.07);
+	--ctc-rail-active: rgba(255, 255, 255, 0.12);
+	--ctc-rail-marker: #d3a24a;
+
+	/* ---- Accent ---------------------------------------------------------- */
+	--ctc-accent: #1e5c88;
+	--ctc-accent-hover: #184c71;
+	--ctc-accent-active: #133d5b;
+	--ctc-accent-tint: rgba(30, 92, 136, 0.1);
+	--ctc-accent-tint-strong: rgba(30, 92, 136, 0.18);
+	--ctc-accent-text: #1a527a;
+
+	--ctc-brass-tint: rgba(184, 134, 43, 0.14);
+	--ctc-brass-text: #8a6420;
+
+	/* ---- Status ---------------------------------------------------------- */
+	--ctc-positive: #21794f;
+	--ctc-positive-tint: rgba(33, 121, 79, 0.12);
+	--ctc-warning: #a86d12;
+	--ctc-warning-tint: rgba(168, 109, 18, 0.13);
+	--ctc-danger: #b23b3b;
+	--ctc-danger-tint: rgba(178, 59, 59, 0.11);
+	--ctc-info: #1e5c88;
+	--ctc-info-tint: rgba(30, 92, 136, 0.1);
+
+	/* ---- Elevation ------------------------------------------------------- */
+	--ctc-shadow-1: 0 1px 2px rgba(20, 32, 43, 0.06);
+	--ctc-shadow-2: 0 1px 2px rgba(20, 32, 43, 0.05), 0 4px 12px -2px rgba(20, 32, 43, 0.1);
+	--ctc-shadow-3: 0 2px 6px rgba(20, 32, 43, 0.08), 0 14px 36px -10px rgba(20, 32, 43, 0.24);
+	--ctc-shadow-composer: 0 1px 2px rgba(20, 32, 43, 0.05), 0 10px 30px -14px rgba(20, 32, 43, 0.22);
+
+	/* ---- Geometry -------------------------------------------------------- */
+	--ctc-r-xs: 3px;
+	--ctc-r-sm: 4px;
+	--ctc-r: 6px;
+	--ctc-r-lg: 10px;
+	--ctc-r-xl: 14px;
+	--ctc-hairline: 1px;
+
+	/* ---- Spacing (4px base) --------------------------------------------- */
+	--ctc-s-1: 4px;
+	--ctc-s-2: 8px;
+	--ctc-s-3: 12px;
+	--ctc-s-4: 16px;
+	--ctc-s-5: 20px;
+	--ctc-s-6: 24px;
+	--ctc-s-7: 28px;
+	--ctc-s-8: 32px;
+	--ctc-s-10: 40px;
+	--ctc-s-12: 48px;
+
+	/* ---- Layout ---------------------------------------------------------- */
+	--ctc-rail-w: 64px;
+	--ctc-header-h: 48px;
+	--ctc-panel-w: 280px;
+	--ctc-reading-w: 50rem; /* chat + home reading column */
+	--ctc-page-w: 72rem; /* wide pages: projects, images, shared projects */
+	--ctc-gutter: 24px;
+
+	/* ---- Typography ------------------------------------------------------ */
+	--ctc-font:
+		'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+		'Helvetica Neue', Arial, sans-serif;
+	--ctc-mono:
+		ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas,
+		monospace;
+	--ctc-fs-2xs: 10.5px;
+	--ctc-fs-xs: 11.5px;
+	--ctc-fs-sm: 12.5px;
+	--ctc-fs: 13.5px;
+	--ctc-fs-md: 14.5px;
+	--ctc-fs-lg: 16px;
+	--ctc-fs-xl: 18px;
+	--ctc-fs-2xl: 22px;
+	--ctc-fs-3xl: 28px;
+	--ctc-lh-tight: 1.2;
+	--ctc-lh: 1.45;
+	--ctc-lh-relaxed: 1.65;
+	--ctc-track-caps: 0.08em;
+
+	/* ---- Icon sizes ------------------------------------------------------ */
+	--ctc-icon-sm: 14px;
+	--ctc-icon: 16px;
+	--ctc-icon-lg: 20px;
+
+	/* ---- Motion ---------------------------------------------------------- */
+	--ctc-t-fast: 110ms;
+	--ctc-t: 170ms;
+	--ctc-t-slow: 260ms;
+	--ctc-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--ctc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+	/* ---- Focus ----------------------------------------------------------- */
+	--ctc-focus: 0 0 0 2px var(--ctc-surface), 0 0 0 4px var(--ctc-accent);
+}
+
+/* --------------------------------------------------------------------------
+   Dark mode. Designed as a low-glare studio palette: cool graphite surfaces,
+   slightly lifted panels, restrained accent luminance so text stays primary.
+   -------------------------------------------------------------------------- */
+.dark {
+	--ctc-bg: #0c1319;
+	--ctc-surface: #121b23;
+	--ctc-surface-2: #16202a;
+	--ctc-surface-3: #1b2731;
+	--ctc-surface-hover: rgba(255, 255, 255, 0.05);
+	--ctc-surface-active: rgba(255, 255, 255, 0.09);
+	--ctc-overlay: rgba(2, 6, 10, 0.62);
+
+	--ctc-line: rgba(255, 255, 255, 0.085);
+	--ctc-line-strong: rgba(255, 255, 255, 0.16);
+	--ctc-line-soft: rgba(255, 255, 255, 0.055);
+
+	--ctc-text: #e6ebf0;
+	--ctc-text-2: #aab7c3;
+	--ctc-text-3: #7d8b98;
+	--ctc-text-4: #556370;
+	--ctc-text-on-accent: #ffffff;
+
+	--ctc-rail-bg: #08111a;
+	--ctc-rail-line: rgba(255, 255, 255, 0.06);
+
+	--ctc-accent: #4a93c8;
+	--ctc-accent-hover: #63a6d6;
+	--ctc-accent-active: #3a80b3;
+	--ctc-accent-tint: rgba(74, 147, 200, 0.14);
+	--ctc-accent-tint-strong: rgba(74, 147, 200, 0.24);
+	--ctc-accent-text: #8cc0e6;
+
+	--ctc-brass: #d3a24a;
+	--ctc-brass-tint: rgba(211, 162, 74, 0.16);
+	--ctc-brass-text: #e3bc72;
+
+	--ctc-positive: #5fc494;
+	--ctc-positive-tint: rgba(95, 196, 148, 0.14);
+	--ctc-warning: #d9a54c;
+	--ctc-warning-tint: rgba(217, 165, 76, 0.15);
+	--ctc-danger: #e28585;
+	--ctc-danger-tint: rgba(226, 133, 133, 0.14);
+	--ctc-info: #4a93c8;
+	--ctc-info-tint: rgba(74, 147, 200, 0.14);
+
+	--ctc-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+	--ctc-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+	--ctc-shadow-3: 0 2px 8px rgba(0, 0, 0, 0.45), 0 18px 44px -12px rgba(0, 0, 0, 0.7);
+	--ctc-shadow-composer: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -14px rgba(0, 0, 0, 0.6);
+}
+
+/* --------------------------------------------------------------------------
+   Retune Tailwind's neutral and blue ramps.
+   Every upstream `gray-*` / `blue-*` utility resolves through these custom
+   properties, so the whole product picks up the cool graphite neutral and the
+   single blueprint accent without touching upstream markup.
+   -------------------------------------------------------------------------- */
+:root {
+	--color-gray-50: #f3f5f7;
+	--color-gray-100: #e9edf1;
+	--color-gray-200: #dde3e9;
+	--color-gray-300: #c6cfd8;
+	--color-gray-400: #a0adb8;
+	--color-gray-500: #74848f;
+	--color-gray-600: #55636f;
+	--color-gray-700: #3d4a56;
+	--color-gray-800: #27333e;
+	--color-gray-850: #1b2731;
+	--color-gray-900: #121b23;
+	--color-gray-950: #0c1319;
+
+	--color-blue-50: #eef4f9;
+	--color-blue-100: #dbe7f1;
+	--color-blue-200: #b9d0e3;
+	--color-blue-300: #8cb2d0;
+	--color-blue-400: #5f92ba;
+	--color-blue-500: #3f76a3;
+	--color-blue-600: #1e5c88;
+	--color-blue-700: #184c71;
+	--color-blue-800: #133d5b;
+	--color-blue-900: #0f3049;
+}

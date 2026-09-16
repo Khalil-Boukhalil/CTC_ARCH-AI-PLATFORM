@@ -1,0 +1,187 @@
+/* ==========================================================================
+   CTC ARCH base
+   Document defaults, typography, focus, scrollbars and motion preferences.
+   ========================================================================== */
+
+html {
+	font-family: var(--ctc-font);
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+body {
+	background-color: var(--ctc-bg);
+	color: var(--ctc-text);
+	font-size: var(--ctc-fs);
+	line-height: var(--ctc-lh);
+	/* Inter: open digits, single-storey a, tabular numerals for data. */
+	font-feature-settings: 'cv05' 1, 'cv11' 1, 'ss01' 1;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A single, consistent focus treatment across the product. `:where()` keeps
+   the selector at zero specificity so any upstream focus style still wins. */
+:where(a, button, input, textarea, select, summary, [role='button'], [tabindex]):focus-visible {
+	outline: 2px solid var(--ctc-accent);
+	outline-offset: 2px;
+	border-radius: var(--ctc-r-sm);
+}
+
+::selection {
+	background: var(--ctc-accent-tint-strong);
+	color: inherit;
+}
+
+/* Quiet, thin scrollbars — the application scrolls a lot. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--ctc-line-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+	background-color: var(--ctc-line-strong);
+	border: 3px solid transparent;
+	background-clip: content-box;
+	border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background-color: var(--ctc-text-4);
+}
+
+/* Upstream's `.scrollbar-hidden` elements stay hidden; we only restyle the
+   visible ones. */
+
+/* ---- Type utilities ------------------------------------------------------ */
+
+.ctc-eyebrow {
+	font-size: var(--ctc-fs-2xs);
+	font-weight: 600;
+	letter-spacing: var(--ctc-track-caps);
+	text-transform: uppercase;
+	color: var(--ctc-text-3);
+	line-height: 1.3;
+}
+
+.ctc-title {
+	font-size: var(--ctc-fs-xl);
+	font-weight: 600;
+	letter-spacing: -0.012em;
+	line-height: var(--ctc-lh-tight);
+	color: var(--ctc-text);
+}
+
+.ctc-title-lg {
+	font-size: var(--ctc-fs-2xl);
+	font-weight: 600;
+	letter-spacing: -0.016em;
+	line-height: var(--ctc-lh-tight);
+	color: var(--ctc-text);
+}
+
+.ctc-display {
+	font-size: var(--ctc-fs-3xl);
+	font-weight: 600;
+	letter-spacing: -0.022em;
+	line-height: 1.12;
+	color: var(--ctc-text);
+}
+
+.ctc-lead {
+	font-size: var(--ctc-fs-md);
+	color: var(--ctc-text-2);
+	line-height: var(--ctc-lh-relaxed);
+}
+
+.ctc-muted {
+	color: var(--ctc-text-3);
+}
+
+.ctc-faint {
+	color: var(--ctc-text-4);
+}
+
+.ctc-mono {
+	font-family: var(--ctc-mono);
+	font-size: 0.92em;
+	letter-spacing: -0.01em;
+}
+
+.ctc-num {
+	font-variant-numeric: tabular-nums;
+}
+
+.ctc-truncate {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+/* ---- Motion -------------------------------------------------------------- */
+
+.ctc-enter {
+	animation: ctc-enter var(--ctc-t-slow) var(--ctc-ease-out) both;
+}
+
+@keyframes ctc-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes ctc-pop {
+	from {
+		opacity: 0;
+		transform: translateY(-3px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes ctc-shimmer {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -200% 0;
+	}
+}
+
+@keyframes ctc-pulse {
+	0%,
+	100% {
+		opacity: 0.35;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

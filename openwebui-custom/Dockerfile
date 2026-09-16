@@ -38,15 +38,6 @@ RUN git apply --recount --check /tmp/collaboration-nav.patch \
 COPY frontend/src/lib/apis/collaboration /source/src/lib/apis/collaboration
 COPY ["frontend/src/routes/collaboration", "/source/src/routes/(app)/collaboration/"]
 
-# CTC-ARCH premium UI. The design system lives in a single copied stylesheet;
-# the patch only wires it up and restyles the login, sidebar, welcome state and
-# model selector. Apply it last: its hunks are cut against the tree produced by
-# all of the patches above.
-COPY frontend/src/ctc-arch.css /source/src/ctc-arch.css
-COPY patches/ctc-premium-ui.patch /tmp/ctc-premium-ui.patch
-RUN git apply --recount --check /tmp/ctc-premium-ui.patch \
-    && git apply --recount /tmp/ctc-premium-ui.patch
-
 # Restrict the Controls panel (advanced LLM parameters) to administrators.
 # Upstream components are kept intact; only the visibility conditions change.
 COPY patches/ctc-admin-only-controls.patch /tmp/ctc-admin-only-controls.patch
@@ -66,6 +57,21 @@ RUN git apply --recount --check /tmp/ctc-model-attribution.patch \
 COPY patches/ctc-image-generation.patch /tmp/ctc-image-generation.patch
 RUN git apply --recount --check /tmp/ctc-image-generation.patch \
     && git apply --recount /tmp/ctc-image-generation.patch
+
+# CTC-ARCH premium UI v2 (experiment/premium-ui-v2). The design system, the
+# CTC-owned Svelte components and the new Projects / Image studio routes are
+# copied in; `ctc-premium-ui-v2.patch` restructures the upstream shell (rail +
+# conversations panel + page headers), home, chat metadata, login and admin
+# header. It is applied last because its hunks are cut against the tree
+# produced by every patch above. Presentation only: no backend contract changes.
+COPY frontend/src/ctc-arch.css /source/src/ctc-arch.css
+COPY frontend/src/ctc-arch /source/src/ctc-arch
+COPY frontend/src/lib/ctc /source/src/lib/ctc
+COPY ["frontend/src/routes/projects", "/source/src/routes/(app)/projects/"]
+COPY ["frontend/src/routes/images", "/source/src/routes/(app)/images/"]
+COPY patches/ctc-premium-ui-v2.patch /tmp/ctc-premium-ui-v2.patch
+RUN git apply --recount --check /tmp/ctc-premium-ui-v2.patch \
+    && git apply --recount /tmp/ctc-premium-ui-v2.patch
 
 # The branding named context points to ../branding in docker-compose.yml.
 # Copy the official source asset byte-for-byte; do not redraw or transform it.

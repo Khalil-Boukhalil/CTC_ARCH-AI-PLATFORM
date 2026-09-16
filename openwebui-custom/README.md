@@ -22,39 +22,60 @@ collaboration API client and Svelte route live under `frontend/src` and are copi
 into the pinned source during the build. Keeping new files outside a large patch
 makes future upstream review clearer. Normal Open WebUI chat routes are untouched.
 
-## The CTC-ARCH design system
+## The CTC ARCH design system (premium UI v2)
 
-`frontend/src/ctc-arch.css` is the single source of truth for the CTC-ARCH visual
-language. It is copied into the pinned source and imported once from
-`src/routes/+layout.svelte`, after Tailwind and after upstream `app.css`, so every
-rule in it is a deliberate override layered on unmodified upstream styling.
+> Branch `experiment/premium-ui-v2`. The stable presentation (v1, single
+> `ctc-arch.css` + `ctc-premium-ui.patch`) is preserved on the previous branch and
+> tag `stable-before-premium-ui-v2`; `ctc-premium-ui.patch` is kept in this folder for
+> reference but is no longer applied by the Dockerfile on this branch.
 
-The file is organised in seven sections: brand tokens, the neutral ramp, the accent
-ramp, base surfaces, the application shell, CTC-ARCH components, and states. Most of
-the app-wide transformation comes from re-tuning Tailwind v4's `--color-gray-*` and
-`--color-blue-*` custom properties: because every `gray-*` and `blue-*` utility
-resolves through those variables, one block restyles the whole product with no
-markup churn and no extra CSS weight. Component rules are keyed on stable upstream
-ids (`#sidebar`, `#message-input-container`, `#messages-container`) or on `ctc-`
-prefixed classes owned by CTC-ARCH, which keeps them readable across upgrades.
+`frontend/src/ctc-arch.css` is the entry point, imported once from
+`src/routes/+layout.svelte` after Tailwind and after upstream `app.css`. It pulls in
+the system by concern from `frontend/src/ctc-arch/`:
 
-`ctc-premium-ui.patch` is applied after the other presentation patches because its
-hunks are cut against that customized tree. It is deliberately small and covers
-only what CSS cannot do:
+| File | Owns |
+| --- | --- |
+| `tokens.css` | brand, colour, type, spacing, radius, elevation and motion tokens; light and dark palettes designed separately; Tailwind `gray-*`/`blue-*` ramp retune |
+| `base.css` | document defaults, focus treatment, scrollbars, type utilities, reduced-motion |
+| `components.css` | buttons, icon buttons, fields, search, switch, badges, status, avatars, cards, stat tiles, rows, tables, tabs, segmented controls, menus, dialogs, alerts, skeletons, empty states, tooltip and toast restyle |
+| `shell.css` | primary rail, mobile navigation, conversations panel (`#sidebar`), page header, page scaffolding |
+| `chat.css` | conversation header, message layout, response metadata, markdown/tables/code, composer |
+| `pages.css` | home, project view, Projects hub, Image studio, Shared Projects, login, admin panel, settings modal |
 
-- `src/routes/+layout.svelte` — one import line for the design system.
-- `src/routes/auth/+page.svelte` — the split-panel login. Presentation only: the
-  handlers, bindings, `$config` feature flags, OAuth links and LDAP toggle are the
-  upstream ones.
-- `src/lib/components/chat/Placeholder.svelte` — the welcome state: a time-of-day
-  greeting and CTC-ARCH starter prompts that use the existing
-  `onSelect({ type: 'prompt' })` contract, with no new API.
-- `src/lib/components/layout/Sidebar.svelte` — brand lockup, grouped navigation
-  labels and an active state for **Shared Projects**.
-- `src/lib/components/chat/ModelSelector.svelte` — labels the routed
-  `ctc-arch-auto` entry point as "CTC-ARCH AI" and marks it *Auto-routed*. The value
-  sent to the backend is still the untouched upstream `model.id`, so AI Router and
-  LiteLLM routing are unaffected.
+CTC-owned Svelte lives in `frontend/src/lib/ctc/` and is copied into the pinned
+source during the build:
+
+- `Rail.svelte` — the persistent primary navigation (Home, Chats, Projects, Shared,
+  Images, Insights/Admin for administrators, Settings, user menu). Rendered from
+  `src/routes/(app)/+layout.svelte`; also renders the mobile list inside the sidebar.
+- `PageHeader.svelte`, `Icon.svelte`, `icons.ts` — shared header and icon set.
+- `HomeStart.svelte` — the home "workstreams" and recent work; uses only the existing
+  composer contract `onSelect({ type: 'prompt' })` and the stores the sidebar fills.
+- `ResponseMeta.svelte` — compact response metadata (model used incl. fallback, time,
+  tokens) rendered from `message.actualModel`, which `ctc-model-attribution.patch`
+  already stores.
+
+New routes, copied like the collaboration route: `frontend/src/routes/projects`
+(Projects hub over the existing folders API) and `frontend/src/routes/images`
+(Image studio: starts a conversation through the existing `/?q=` prefill and lists the
+user's image files from the existing files API).
+
+`ctc-premium-ui-v2.patch` is applied last and covers what CSS and copied files
+cannot: the design-system import, the rail in the app layout, the sidebar
+restructure (collapsed icon rail removed, "Conversations" panel header, New/Search
+tools, mobile nav, `Projects` label), the conversation header (`Navbar.svelte`),
+the home/project composition (`Placeholder.svelte`), the response metadata
+component (`ResponseMessage.svelte`), the routed-model label (`ModelSelector.svelte`),
+the login page, the administration header (`admin/+layout.svelte`), a message
+top-padding tweak in `Chat.svelte`, the `42px` collapsed-rail offset in the admin and
+workspace layouts, and administrator-only gating of the upstream release toast.
+Every handler, store and API call in the patched files is the upstream one.
+
+To re-cut the patch after editing: apply every other patch in Dockerfile order to
+the pinned source, copy the CTC files in, make the presentation edits, then
+`git diff` the upstream files listed above.
+
+The admin dashboard carries the same tokens in `admin-dashboard/src/console.css`.
 
 `ctc-model-attribution.patch` preserves the AI Router's safe OpenAI-compatible
 `model` response metadata as `actualModel` on the assistant message and renders it
@@ -82,7 +103,7 @@ The admin dashboard carries the same tokens in
 `admin-dashboard/src/ctc-arch-theme.css`, loaded after its existing `styles.css`.
 That file is styling-only by design so working analytics code is not put at risk.
 
-When upgrading Open WebUI, re-cut `ctc-premium-ui.patch` last, after the other
+When upgrading Open WebUI, re-cut `ctc-premium-ui-v2.patch` last, after the other
 patches apply cleanly, and re-run the production build.
 
 The upstream `LICENSE`, `LICENSE_NOTICE`, and copyright notices remain in the image.

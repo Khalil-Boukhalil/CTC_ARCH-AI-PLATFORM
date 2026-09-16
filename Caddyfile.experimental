@@ -1,0 +1,23 @@
+# Experimental premium UI v2 — local only (https://localhost:8443).
+# Same routing shape as the production Caddyfile; only the upstreams differ.
+https://localhost {
+	tls internal
+	encode zstd gzip
+
+	@dashboard path /admin/ /admin/assets/*
+	handle @dashboard {
+		header Cache-Control "no-store"
+		uri strip_prefix /admin
+		reverse_proxy admin-dashboard-experimental:80
+	}
+
+	# The production Admin API is reused unchanged. It validates the session
+	# against production Open WebUI; the copied volume shares users and signing key.
+	handle_path /admin-api/* {
+		reverse_proxy ctc-admin-api:5000
+	}
+
+	handle {
+		reverse_proxy open-webui-experimental:8080
+	}
+}

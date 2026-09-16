@@ -1,0 +1,105 @@
+# CTC ARCH — experimental premium UI v2 stack
+#
+# Runs the redesigned frontend side by side with the production stack without
+# touching it. Everything here uses its own image tags, container names and a
+# COPY of the Open WebUI data volume, and is reachable only from this machine
+# on https://localhost:8443. Employees keep using https://ai.ctc-arch.local.
+#
+# Shared with production (read-only from this stack's point of view):
+#   • the compose network `ctc_arch_default` (to reach ai-router and admin-api)
+#   • the Admin API container (`ctc-admin-api`) for Shared Projects and the
+#     administrator dashboard — it validates sessions against production
+#     Open WebUI, and the copied volume carries the same users and signing key.
+#
+# Usage (from the project root):
+#   .\scripts\experimental\prepare-volume.ps1   # one-time copy of open-webui data
+#   .\scripts\experimental\up.ps1               # build + start on :8443
+#   .\scripts\experimental\down.ps1             # stop and remove (production untouched)
+
+name: ctc_arch_experimental
+
+services:
+  reverse-proxy-experimental:
+    image: ctc-arch/caddy:local
+    container_name: ctc-reverse-proxy-experimental
+    restart: unless-stopped
+    entrypoint: ["caddy"]
+    command: ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    depends_on:
+      open-webui-experimental:
+        condition: service_healthy
+      admin-dashboard-experimental:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./Caddyfile.experimental:/etc/caddy/Caddyfile:ro
+      - caddy_experimental_data:/data
+      - caddy_experimental_config:/config
+    networks:
+      - production
+
+  open-webui-experimental:
+    image: ctc-arch/open-webui:premium-ui-v2
+    build:
+      context: ./openwebui-custom
+      additional_contexts:
+        branding: ./branding
+    container_name: ctc-open-webui-experimental
+    restart: unless-stopped
+    environment:
+      WEBUI_NAME: CTC-ARCH AI
+      WEBUI_URL: https://localhost:8443
+      CORS_ALLOW_ORIGIN: https://localhost:8443
+      OPENAI_API_BASE_URL: http://ai-router:8000/v1
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_BASE_URLS: http://ai-router:8000/v1
+      OPENAI_API_KEYS: ${LITELLM_MASTER_KEY}
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_IMAGE_GENERATION: "true"
+      ENABLE_IMAGE_PROMPT_GENERATION: "false"
+      IMAGE_GENERATION_ENGINE: openai
+      IMAGE_GENERATION_MODEL: gpt-image-1.5
+      IMAGE_SIZE: auto
+      IMAGES_OPENAI_API_BASE_URL: http://ai-router:8000/v1
+      IMAGES_OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      ENABLE_FORWARD_USER_INFO_HEADERS: "true"
+      CTC_AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      CTC_AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
+      CTC_AUTO_MODEL_ID: ctc-arch-auto
+      ENABLE_SIGNUP: "false"
+      ENABLE_FOLLOW_UP_GENERATION: "false"
+      HF_HUB_OFFLINE: "1"
+      RAG_EMBEDDING_MODEL_AUTO_UPDATE: "false"
+    volumes:
+      - open-webui-experimental:/app/backend/data
+      - ./.openwebui_secret_key:/app/backend/.webui_secret_key:ro
+    networks:
+      - production
+
+  admin-dashboard-experimental:
+    image: ctc-arch/admin-dashboard:premium-ui-v2
+    build:
+      context: ./admin-dashboard
+    container_name: ctc-admin-dashboard-experimental
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - production
+
+volumes:
+  # Created by scripts/experimental/prepare-volume.ps1 as a copy of `open-webui`.
+  open-webui-experimental:
+    external: true
+  caddy_experimental_data:
+  caddy_experimental_config:
+
+networks:
+  production:
+    name: ctc_arch_default
+    external: true

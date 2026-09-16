@@ -1,71 +1,65 @@
-import {
-  Bar,
-  BarChart,
-  Cell,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
+import ChartTooltip from "./ChartTooltip";
 
 const integerFormatter = new Intl.NumberFormat("en-US");
 
-export default function UsageChart({ title, subtitle, data, dataKey, color, colors = [] }) {
+/**
+ * Single-measure ranked bar chart. One series, one colour; identity is carried
+ * by the category axis, so no legend is needed.
+ */
+export default function UsageChart({ title, subtitle, data, dataKey, seriesName, color }) {
+  const fill = color || "var(--chart-1)";
   return (
-    <article className="panel chart-panel">
-      <div className="panel-heading">
+    <article className="console-panel">
+      <div className="console-panel-head">
         <div>
           <h2>{title}</h2>
           <p>{subtitle}</p>
         </div>
       </div>
 
-      <div className="chart-container">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 24 }}>
-            <CartesianGrid stroke="#e3e8ef" strokeDasharray="3 3" vertical={false} />
-            <XAxis
-              dataKey="name"
-              axisLine={{ stroke: "#aeb9c6" }}
-              tickLine={false}
-              tick={{ fill: "#5e6d7e", fontSize: 12 }}
-              interval={0}
-              angle={-18}
-              textAnchor="end"
-              height={58}
-            />
-            <YAxis
-              allowDecimals={false}
-              axisLine={false}
-              tickLine={false}
-              tick={{ fill: "#5e6d7e", fontSize: 12 }}
-              tickFormatter={(value) => integerFormatter.format(value)}
-              width={56}
-            />
-            <Tooltip
-              cursor={{ fill: "#edf2f7" }}
-              formatter={(value) => integerFormatter.format(value)}
-              contentStyle={{
-                border: "1px solid #d6dee8",
-                borderRadius: "8px",
-                boxShadow: "0 8px 24px rgba(20, 39, 63, 0.1)",
-              }}
-            />
-            <Bar
-              dataKey={dataKey}
-              fill={color}
-              radius={[5, 5, 0, 0]}
-              maxBarSize={54}
-              isAnimationActive={false}
-            >
-              {colors.map((cellColor, index) => (
-                <Cell key={`${cellColor}-${index}`} fill={cellColor} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+      {data.length === 0 ? (
+        <div className="console-empty">
+          <span className="console-empty-title">No data yet</span>
+          <span className="console-empty-text">This chart fills in once requests are recorded.</span>
+        </div>
+      ) : (
+        <div className="chart-container">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 20 }} barCategoryGap="28%">
+              <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+              <XAxis
+                dataKey="name"
+                axisLine={{ stroke: "var(--chart-axis)" }}
+                tickLine={false}
+                tick={{ fill: "var(--chart-tick)", fontSize: 11.5 }}
+                interval={0}
+                angle={data.length > 6 ? -22 : 0}
+                textAnchor={data.length > 6 ? "end" : "middle"}
+                height={data.length > 6 ? 62 : 28}
+              />
+              <YAxis
+                allowDecimals={false}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "var(--chart-tick)", fontSize: 11.5 }}
+                tickFormatter={(value) => integerFormatter.format(value)}
+                width={54}
+              />
+              <Tooltip cursor={{ fill: "var(--chart-hover)" }} content={<ChartTooltip />} />
+              <Bar
+                dataKey={dataKey}
+                name={seriesName || title}
+                fill={fill}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={40}
+                isAnimationActive={false}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </article>
   );
 }

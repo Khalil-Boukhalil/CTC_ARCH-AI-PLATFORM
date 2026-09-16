@@ -1,0 +1,538 @@
+/* ==========================================================================
+   CTC ARCH chat experience
+   --------------------------------------------------------------------------
+   Conversation header, message layout, response metadata, composer, markdown
+   rendering, streaming and error states. Keyed on stable upstream ids and on
+   CTC-owned classes.
+   ========================================================================== */
+
+/* ---- Conversation header ------------------------------------------------- */
+
+.ctc-chat-header {
+	position: sticky;
+	top: 0;
+	z-index: 30;
+	width: 100%;
+	background: var(--ctc-surface);
+	border-bottom: var(--ctc-hairline) solid var(--ctc-line);
+	flex-shrink: 0;
+}
+
+.ctc-chat-header-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	height: var(--ctc-header-h);
+	padding: 0 12px 0 14px;
+}
+
+.ctc-chat-header-lead {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	flex: 1;
+}
+
+.ctc-chat-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+}
+
+.ctc-chat-banners {
+	padding: 0 12px 8px;
+}
+
+/* ---- Chat canvas --------------------------------------------------------- */
+
+#chat-pane {
+	background: var(--ctc-bg);
+}
+
+#messages-container {
+	scrollbar-width: thin;
+}
+
+/* Reading column */
+#messages-container .mx-auto.max-w-5xl,
+#messages-container .max-w-5xl {
+	max-width: var(--ctc-reading-w) !important;
+}
+
+/* ---- Messages ------------------------------------------------------------ */
+
+/* Assistant response: document style, full reading width. */
+.chat-assistant {
+	font-size: var(--ctc-fs-md);
+	line-height: 1.7;
+	color: var(--ctc-text);
+}
+
+/* Model name above a response reads as a discreet label. */
+#response-message-model-name {
+	font-size: var(--ctc-fs-xs) !important;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--ctc-text-3) !important;
+}
+
+/* User request: a bordered sheet aligned right, never a coloured bubble. */
+.chat-user .rounded-3xl {
+	border-radius: var(--ctc-r-lg) !important;
+	border: var(--ctc-hairline) solid var(--ctc-line);
+	background: var(--ctc-surface) !important;
+	box-shadow: var(--ctc-shadow-1);
+	font-size: var(--ctc-fs-md);
+	line-height: 1.6;
+	max-width: min(80%, 44rem);
+}
+
+.chat-user .rounded-3xl.bg-gray-50 {
+	background: var(--ctc-surface) !important;
+}
+
+.dark .chat-user .rounded-3xl {
+	background: var(--ctc-surface-2) !important;
+}
+
+/* Edit surfaces inside messages */
+.chat-user .bg-gray-50.rounded-3xl,
+.chat-assistant .bg-gray-50.rounded-3xl {
+	border-radius: var(--ctc-r-lg) !important;
+}
+
+/* Message action row: quiet until hover, always visible on the last message. */
+#messages-container .buttons {
+	gap: 2px;
+	margin-top: 4px;
+}
+
+#messages-container .buttons button {
+	border-radius: var(--ctc-r-sm);
+	color: var(--ctc-text-3);
+	transition:
+		background-color var(--ctc-t-fast) var(--ctc-ease),
+		color var(--ctc-t-fast) var(--ctc-ease);
+}
+
+#messages-container .buttons button:hover {
+	background: var(--ctc-surface-hover);
+	color: var(--ctc-text);
+}
+
+/* Timestamps */
+#messages-container .tabular-nums {
+	font-variant-numeric: tabular-nums;
+	color: var(--ctc-text-4);
+}
+
+/* ---- Response metadata --------------------------------------------------- */
+
+.ctc-response-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin-top: 6px;
+	padding-top: 8px;
+	border-top: var(--ctc-hairline) solid var(--ctc-line-soft);
+	font-size: var(--ctc-fs-xs);
+	color: var(--ctc-text-3);
+	line-height: 1.2;
+}
+
+.ctc-response-meta-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.ctc-response-meta-item svg {
+	color: var(--ctc-text-4);
+}
+
+.ctc-response-meta-model {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 20px;
+	padding: 0 7px 0 6px;
+	border-radius: var(--ctc-r-sm);
+	background: var(--ctc-surface-3);
+	color: var(--ctc-text-2);
+	font-family: var(--ctc-mono);
+	font-size: 11px;
+	letter-spacing: -0.01em;
+}
+
+.ctc-response-meta-model::before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--ctc-positive);
+}
+
+.ctc-response-meta-label {
+	font-family: var(--ctc-font);
+	font-weight: 500;
+	color: var(--ctc-text-3);
+	letter-spacing: 0;
+}
+
+.ctc-response-meta-sep {
+	width: 1px;
+	height: 12px;
+	background: var(--ctc-line);
+}
+
+/* ---- Streaming / loading ------------------------------------------------- */
+
+/* Upstream skeleton lines become quiet shimmer bars. */
+.chat-assistant .animate-pulse {
+	animation: ctc-pulse 1.6s ease-in-out infinite;
+}
+
+/* ---- Markdown rendering -------------------------------------------------- */
+
+.markdown-prose {
+	font-size: var(--ctc-fs-md) !important;
+	line-height: 1.7;
+}
+
+.markdown-prose h1,
+.markdown-prose h2,
+.markdown-prose h3,
+.markdown-prose h4 {
+	font-weight: 600 !important;
+	letter-spacing: -0.012em;
+	color: var(--ctc-text);
+}
+
+.markdown-prose h1 {
+	font-size: 1.35em !important;
+	margin-top: 1.4em !important;
+}
+
+.markdown-prose h2 {
+	font-size: 1.18em !important;
+	margin-top: 1.4em !important;
+	padding-bottom: 0.3em;
+	border-bottom: var(--ctc-hairline) solid var(--ctc-line-soft);
+}
+
+.markdown-prose h3 {
+	font-size: 1.05em !important;
+	margin-top: 1.2em !important;
+}
+
+.markdown-prose strong {
+	font-weight: 600 !important;
+	color: var(--ctc-text);
+}
+
+.markdown-prose a {
+	color: var(--ctc-accent-text);
+	text-decoration-color: var(--ctc-line-strong);
+	text-underline-offset: 3px;
+}
+
+.markdown-prose a:hover {
+	text-decoration-color: currentColor;
+}
+
+.markdown-prose blockquote {
+	border-left: 2px solid var(--ctc-accent) !important;
+	background: var(--ctc-surface-2);
+	border-radius: 0 var(--ctc-r) var(--ctc-r) 0;
+	padding: 8px 14px !important;
+	color: var(--ctc-text-2);
+	font-style: normal !important;
+}
+
+.markdown-prose blockquote p::before,
+.markdown-prose blockquote p::after {
+	content: none !important;
+}
+
+.markdown-prose hr {
+	border-color: var(--ctc-line) !important;
+}
+
+/* Inline code */
+.markdown-prose :not(pre) > code {
+	font-family: var(--ctc-mono);
+	font-size: 0.88em;
+	padding: 1px 5px;
+	border-radius: var(--ctc-r-xs);
+	background: var(--ctc-surface-3);
+	border: var(--ctc-hairline) solid var(--ctc-line);
+	color: var(--ctc-text);
+	font-weight: 500 !important;
+}
+
+/* Tables — engineering users read a lot of these. */
+.markdown-prose table {
+	display: block;
+	overflow-x: auto;
+	width: 100%;
+	max-width: 100%;
+	border: var(--ctc-hairline) solid var(--ctc-line);
+	border-radius: var(--ctc-r);
+	font-size: 0.92em;
+	font-variant-numeric: tabular-nums;
+	margin: 0.9em 0 !important;
+}
+
+.markdown-prose table thead {
+	background: var(--ctc-surface-2);
+}
+
+.markdown-prose table th {
+	padding: 7px 11px !important;
+	font-weight: 600 !important;
+	font-size: 0.88em;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	color: var(--ctc-text-3);
+	border-bottom: var(--ctc-hairline) solid var(--ctc-line) !important;
+	white-space: nowrap;
+	text-align: left;
+}
+
+.markdown-prose table td {
+	padding: 7px 11px !important;
+	border-bottom: var(--ctc-hairline) solid var(--ctc-line-soft) !important;
+	vertical-align: top;
+}
+
+.markdown-prose table tbody tr:last-child td {
+	border-bottom: 0 !important;
+}
+
+.markdown-prose table tbody tr:nth-child(even) {
+	background: var(--ctc-surface-2);
+}
+
+.markdown-prose table td:has(> :is(.num)),
+.markdown-prose table td[align='right'] {
+	text-align: right;
+}
+
+/* Lists */
+.markdown-prose ul > li::marker {
+	color: var(--ctc-text-4);
+}
+
+.markdown-prose ol > li::marker {
+	color: var(--ctc-text-3);
+	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+}
+
+/* Code blocks (upstream CodeBlock component) */
+.markdown-prose pre,
+#messages-container pre {
+	border-radius: var(--ctc-r-lg) !important;
+	border: var(--ctc-hairline) solid var(--ctc-line);
+	font-family: var(--ctc-mono);
+	font-size: 12.5px;
+	line-height: 1.6;
+}
+
+.dark .markdown-prose pre,
+.dark #messages-container pre {
+	border-color: var(--ctc-line-strong);
+}
+
+/* Code block header row (language + copy) */
+#messages-container .code-block-header,
+#messages-container [class*='rounded-t-lg'] {
+	font-size: var(--ctc-fs-xs);
+	letter-spacing: 0.03em;
+}
+
+/* Generated / attached images inside messages */
+#messages-container img.rounded-lg,
+#messages-container .chat-assistant img {
+	border-radius: var(--ctc-r-lg);
+	border: var(--ctc-hairline) solid var(--ctc-line);
+	box-shadow: var(--ctc-shadow-1);
+}
+
+/* Error state */
+#messages-container .bg-red-50,
+#messages-container .text-red-500 {
+	border-radius: var(--ctc-r);
+}
+
+/* Citations */
+#messages-container .citation {
+	border-radius: var(--ctc-r-sm);
+}
+
+/* ---- Composer ------------------------------------------------------------ */
+
+#message-input-container {
+	background: var(--ctc-surface) !important;
+	border: var(--ctc-hairline) solid var(--ctc-line-strong) !important;
+	border-radius: var(--ctc-r-xl) !important;
+	box-shadow: var(--ctc-shadow-composer) !important;
+	transition:
+		border-color var(--ctc-t) var(--ctc-ease),
+		box-shadow var(--ctc-t) var(--ctc-ease);
+}
+
+#message-input-container:hover {
+	border-color: var(--ctc-text-4) !important;
+}
+
+#message-input-container:focus-within {
+	border-color: var(--ctc-accent) !important;
+	box-shadow:
+		0 0 0 3px var(--ctc-accent-tint),
+		var(--ctc-shadow-composer) !important;
+}
+
+.dark #message-input-container {
+	background: var(--ctc-surface-2) !important;
+}
+
+/* Editor text */
+#chat-input {
+	font-size: var(--ctc-fs-md);
+	line-height: 1.6;
+	color: var(--ctc-text);
+}
+
+#chat-input-container {
+	padding-top: 12px !important;
+	padding-left: 10px !important;
+	padding-right: 10px !important;
+}
+
+/* Bottom toolbar of the composer */
+#message-input-container > .flex.justify-between {
+	padding: 4px 6px 6px !important;
+	margin: 0 !important;
+	border-top: var(--ctc-hairline) solid var(--ctc-line-soft);
+}
+
+#message-input-container > .flex.justify-between > div:first-child {
+	margin-left: 0 !important;
+}
+
+/* Round tool buttons become square, quiet icon buttons. */
+#message-input-container button.rounded-full.size-\[1\.875rem\],
+#input-menu-button,
+#integration-menu-button,
+#voice-input-button,
+#chat-variables-button {
+	border-radius: var(--ctc-r) !important;
+	color: var(--ctc-text-2) !important;
+	background: transparent !important;
+}
+
+#message-input-container button.rounded-full.size-\[1\.875rem\]:hover,
+#input-menu-button:hover,
+#integration-menu-button:hover,
+#voice-input-button:hover,
+#chat-variables-button:hover {
+	background: var(--ctc-surface-hover) !important;
+	color: var(--ctc-text) !important;
+}
+
+/* Feature toggles (Image, Web search, …) inside the composer */
+#message-input-container button.rounded-full.p-\[6px\] {
+	border-radius: var(--ctc-r) !important;
+	font-size: var(--ctc-fs-sm);
+}
+
+/* Send button: a solid square action, the only strong colour in the composer. */
+#send-message-button {
+	width: 34px;
+	height: 34px;
+	border-radius: var(--ctc-r) !important;
+	background: var(--ctc-accent) !important;
+	color: #fff !important;
+	box-shadow: var(--ctc-shadow-1);
+	transition:
+		background-color var(--ctc-t-fast) var(--ctc-ease),
+		transform var(--ctc-t-fast) var(--ctc-ease),
+		opacity var(--ctc-t-fast) var(--ctc-ease);
+}
+
+#send-message-button:hover:not(:disabled) {
+	background: var(--ctc-accent-hover) !important;
+}
+
+#send-message-button:active:not(:disabled) {
+	transform: translateY(0.5px);
+}
+
+#send-message-button:disabled {
+	background: var(--ctc-surface-3) !important;
+	color: var(--ctc-text-4) !important;
+	box-shadow: none;
+}
+
+.dark #send-message-button {
+	color: #06121c !important;
+}
+
+/* Voice mode + stop buttons follow the same square geometry. */
+#message-input-container button.bg-black.text-white,
+#message-input-container button.bg-white.hover\:bg-gray-100 {
+	border-radius: var(--ctc-r) !important;
+}
+
+#message-input-container button.bg-black.text-white {
+	background: var(--ctc-ink-2) !important;
+}
+
+/* Model selector button inside the composer */
+#message-input-container .flex.min-w-0.max-w-\[10rem\] button,
+#message-input-container .flex.min-w-0.max-w-\[10rem\] > div > button {
+	border-radius: var(--ctc-r) !important;
+	font-size: var(--ctc-fs-sm);
+	color: var(--ctc-text-2);
+}
+
+/* Attachments (file chips) inside the composer */
+#message-input-container .mx-2.mt-2 > div > div {
+	border-radius: var(--ctc-r) !important;
+}
+
+/* Scroll-to-bottom pill */
+#chat-pane button.rounded-full.p-1\.5 {
+	border-radius: var(--ctc-r) !important;
+	border: var(--ctc-hairline) solid var(--ctc-line-strong) !important;
+	background: var(--ctc-surface) !important;
+	box-shadow: var(--ctc-shadow-2);
+	color: var(--ctc-text-2);
+}
+
+/* Footer note under the composer */
+#chat-pane .text-xs.text-gray-500.text-center,
+#chat-pane .absolute.bottom-1 {
+	font-size: var(--ctc-fs-2xs);
+	color: var(--ctc-text-4) !important;
+}
+
+/* Drag-and-drop overlay */
+.ctc-shell .dropzone,
+.ctc-shell [class*='FilesOverlay'] {
+	border-radius: var(--ctc-r-xl);
+}
+
+/* Widescreen mode keeps the reading width sensible. */
+@media (min-width: 1536px) {
+	#messages-container .max-w-5xl {
+		max-width: var(--ctc-reading-w) !important;
+	}
+}
