@@ -8,7 +8,10 @@ https://localhost {
 	handle @dashboard {
 		header Cache-Control "no-store"
 		uri strip_prefix /admin
-		reverse_proxy admin-dashboard-experimental:80
+		reverse_proxy admin-dashboard-experimental:80 {
+			lb_try_duration 60s
+			lb_try_interval 2s
+		}
 	}
 
 	# The production Admin API is reused unchanged. It validates the session
@@ -18,6 +21,11 @@ https://localhost {
 	}
 
 	handle {
-		reverse_proxy open-webui-experimental:8080
+		# The experimental Open WebUI container is recreated on every rebuild;
+		# wait briefly for it instead of returning 502 during that window.
+		reverse_proxy open-webui-experimental:8080 {
+			lb_try_duration 60s
+			lb_try_interval 2s
+		}
 	}
 }
