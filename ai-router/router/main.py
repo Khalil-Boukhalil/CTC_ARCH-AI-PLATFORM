@@ -124,6 +124,7 @@ def _decision_payload(decision) -> dict:
         "router_version": decision.router_version,
         "policy_version": decision.policy_version,
         "score_margin": decision.score_margin,
+        "modality_guard": decision.modality_guard,
     }
 
 

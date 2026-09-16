@@ -48,6 +48,8 @@ services:
     depends_on:
       ai-router:
         condition: service_healthy
+      artifact-service:
+        condition: service_healthy
     environment:
       WEBUI_NAME: CTC-ARCH AI
       WEBUI_URL: https://ai.ctc-arch.lan
@@ -70,6 +72,10 @@ services:
       CTC_AI_ROUTER_BASE_URL: http://ai-router:8000/v1
       CTC_AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
       CTC_AUTO_MODEL_ID: ctc-arch-auto
+      # Artifact generation (Word / Excel / PowerPoint). Leave the URL empty to
+      # disable the feature without rebuilding.
+      CTC_ARTIFACT_SERVICE_BASE_URL: ${CTC_ARTIFACT_SERVICE_BASE_URL:-http://artifact-service:8100}
+      CTC_ARTIFACT_SERVICE_API_KEY: ${LITELLM_MASTER_KEY}
       ENABLE_SIGNUP: "false"
       ENABLE_FOLLOW_UP_GENERATION: "false"
       HF_HUB_OFFLINE: "1"
@@ -237,9 +243,34 @@ services:
       UPSTREAM_RESPONSE_TIMEOUT_SECONDS: 300
       INTELLIGENT_ROUTING_ENABLED: ${INTELLIGENT_ROUTING_ENABLED:-false}
       INTELLIGENT_ROUTING_VERSION: ${INTELLIGENT_ROUTING_VERSION:-v1}
+      IMAGE_PROMPTS_IN_CHAT: ${IMAGE_PROMPTS_IN_CHAT:-text}
       ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED: ${ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED:-false}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  artifact-service:
+    image: ctc-arch/artifact-service:1.0
+    build:
+      context: ./artifact-service
+    container_name: ctc-artifact-service
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      ai-router:
+        condition: service_healthy
+    environment:
+      AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
+      ARTIFACT_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
+      CTC_AUTO_MODEL_ID: ctc-arch-auto
+      ARTIFACT_MAX_BYTES: 15728640
+      ARTIFACT_SPEC_REPAIR_ATTEMPTS: 1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5

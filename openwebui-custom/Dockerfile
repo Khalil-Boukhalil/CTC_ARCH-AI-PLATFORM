@@ -58,6 +58,14 @@ COPY patches/ctc-image-generation.patch /tmp/ctc-image-generation.patch
 RUN git apply --recount --check /tmp/ctc-image-generation.patch \
     && git apply --recount /tmp/ctc-image-generation.patch
 
+# CTC-ARCH artifact generation (Word / Excel / PowerPoint). The dispatch logic
+# lives in a CTC-owned module copied next to upstream utils; the patch only adds
+# the hook after the image dispatch in process_chat_payload.
+COPY backend/open_webui/utils/ctc_artifacts.py /source/backend/open_webui/utils/ctc_artifacts.py
+COPY patches/ctc-artifact-generation.patch /tmp/ctc-artifact-generation.patch
+RUN git apply --recount --check /tmp/ctc-artifact-generation.patch \
+    && git apply --recount /tmp/ctc-artifact-generation.patch
+
 # CTC-ARCH premium UI v2 (experiment/premium-ui-v2). The design system, the
 # CTC-owned Svelte components and the new Projects / Image studio routes are
 # copied in; `ctc-premium-ui-v2.patch` restructures the upstream shell (rail +
@@ -86,6 +94,7 @@ COPY --from=attributed-frontend /source/build /app/build
 COPY --from=attributed-frontend /source/backend/open_webui/env.py /app/backend/open_webui/env.py
 COPY --from=attributed-frontend /source/backend/open_webui/main.py /app/backend/open_webui/main.py
 COPY --from=attributed-frontend /source/backend/open_webui/utils/middleware.py /app/backend/open_webui/utils/middleware.py
+COPY --from=attributed-frontend /source/backend/open_webui/utils/ctc_artifacts.py /app/backend/open_webui/utils/ctc_artifacts.py
 COPY --from=attributed-frontend /source/LICENSE /source/LICENSE_NOTICE /source/LICENSE_HISTORY /app/open-webui-licenses/
 COPY --from=branding /ctc-arch-logo.jpg /app/backend/open_webui/static/ctc-arch-logo.jpg
 COPY CTC-ARCH-CUSTOMIZATION-NOTICE.md /app/CTC-ARCH-CUSTOMIZATION-NOTICE.md

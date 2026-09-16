@@ -28,3 +28,4 @@ benchmarks/results/*.csv
 backups/
 certificates/*.crt
 certificates/*.cer
+artifact-service/.venv/

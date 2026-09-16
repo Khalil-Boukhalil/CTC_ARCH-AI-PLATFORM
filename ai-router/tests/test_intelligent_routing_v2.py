@@ -310,7 +310,9 @@ def test_evidenced_vision_requires_successful_scored_observations():
 # ----------------------------------------------------------------- routes, fallback, attribution
 def test_image_generation_stays_isolated_from_v2_engine():
     with pytest.raises(ImageGenerationRequiresImageEndpoint):
-        v2_service().decide("Generate an image of a modern villa")
+        v2_service(image_prompts_in_chat="reject").decide("Generate an image of a modern villa")
+    routed = v2_service().decide("Generate an image of a modern villa")
+    assert routed.modality_guard == "image_prompt_routed_as_text"
 
 
 def test_v2_next_best_fallback_and_margin():

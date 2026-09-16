@@ -182,10 +182,21 @@ class RoutingService:
             if request_has_image(messages)
             else classify_modality(prompt).modality
         )
+        modality_guard = None
         if modality == Modality.IMAGE_GENERATION:
-            raise ImageGenerationRequiresImageEndpoint(
-                "image generation must use /v1/images/generations"
-            )
+            # Open WebUI dispatches image generation to /v1/images/generations
+            # *before* the chat completion and then continues the chat so the
+            # model can narrate the outcome; its background tasks (title, tags,
+            # retrieval queries) also embed chat history that may contain image
+            # wording. Rejecting those completions broke both flows, so the
+            # default policy routes them as text and records the guard decision.
+            # IMAGE_PROMPTS_IN_CHAT=reject restores the strict V1 behaviour.
+            if self.settings.image_prompts_in_chat == "reject":
+                raise ImageGenerationRequiresImageEndpoint(
+                    "image generation must use /v1/images/generations"
+                )
+            modality = Modality.TEXT
+            modality_guard = "image_prompt_routed_as_text"
         input_files, file_bytes = extract_file_metadata(payload)
         task = classify_task(prompt, modality=modality, input_files=input_files)
         complexity = self.complexity_engine.score(ComplexityInput(
@@ -211,6 +222,7 @@ class RoutingService:
             "intelligent_routing": True,
             "router_version": self.router_version,
             "policy_version": self.policy.version,
+            "modality_guard": modality_guard,
         }
         if len(eligible) < 2:
             legacy = self._legacy_decide(prompt)

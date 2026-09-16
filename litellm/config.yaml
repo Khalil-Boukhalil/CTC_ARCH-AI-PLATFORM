@@ -88,5 +88,22 @@ model_list:
       api_key: os.environ/OPENROUTER_API_KEY
 
 
+  # ============================================================
+  # OPENAI - DIRECT API / IMAGE GENERATION
+  # Alias used by ai-router IMAGE_MODEL for /v1/images/generations.
+  # Open WebUI never calls the provider directly; it posts to the router,
+  # which substitutes this alias. The alias was missing from this file,
+  # which made LiteLLM answer HTTP 400 "Invalid model name" to every image
+  # request (repaired on experiment/artifact-generation-v1).
+  # ============================================================
+
+  - model_name: ctc-openai-image
+    litellm_params:
+      model: openai/gpt-image-1.5
+      api_key: os.environ/OPENAI_API_KEY
+    model_info:
+      mode: image_generation
+
+
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

@@ -45,6 +45,7 @@ def log_decision(
         "router_version": decision.router_version,
         "policy_version": decision.policy_version,
         "score_margin": decision.score_margin,
+        "modality_guard": decision.modality_guard,
         "modality": decision.modality.value,
         "category": decision.category.value,
         "category_confidence": decision.category_confidence,

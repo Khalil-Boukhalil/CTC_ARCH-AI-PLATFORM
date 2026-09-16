@@ -1,0 +1,33 @@
+diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/middleware.py
+index 6bda5ea..3242c49 100644
+--- a/backend/open_webui/utils/middleware.py
++++ b/backend/open_webui/utils/middleware.py
+@@ -138,6 +138,7 @@ from open_webui.utils.tools import (
+     get_updated_tool_function,
+ )
+ from open_webui.utils.session_pool import get_session
++from open_webui.utils import ctc_artifacts
+ from starlette.responses import JSONResponse, Response, StreamingResponse
+ 
+ logging.basicConfig(stream=sys.stdout, level=GLOBAL_LOG_LEVEL)
+@@ -2585,6 +2586,20 @@ async def process_chat_payload(request, form_data, user, metadata, model):
+         form_data = await chat_image_generation_handler(request, form_data, extra_params, user)
+         # Avoid a second generation through the native function-calling tool.
+         features['image_generation'] = False
++    elif ctc_artifacts.artifact_feature_enabled():
++        # CTC-ARCH artifact generation (Word / Excel / PowerPoint). Explicit
++        # intent is confirmed by the artifact service; the file is planned by the
++        # AI Router's routed model, rendered by trusted server code, stored via
++        # Open WebUI's own files API and attached to this message. The chat then
++        # continues so the model can tell the user the file is ready. Any
++        # failure leaves the normal text path unchanged.
++        artifact_verdict = await ctc_artifacts.detect_artifact_request(
++            get_session, form_data, internal=getattr(request.state, 'internal', False) is True
++        )
++        if artifact_verdict:
++            form_data = await ctc_artifacts.chat_artifact_generation_handler(
++                request, form_data, extra_params, user, artifact_verdict
++            )
+ 
+     extra_params['__features__'] = features
+     if features:

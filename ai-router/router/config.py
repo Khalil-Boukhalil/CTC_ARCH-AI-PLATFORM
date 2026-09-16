@@ -44,6 +44,7 @@ class Settings:
     upstream_response_timeout_seconds: float = 180.0
     intelligent_routing_enabled: bool = False
     intelligent_routing_version: str = "v1"
+    image_prompts_in_chat: str = "text"
     router_policy_path: str = ""
     router_evidence_path: str = ""
     artifact_specialist_experiment_enabled: bool = False
@@ -99,6 +100,9 @@ class Settings:
             ),
             intelligent_routing_version=_environment_choice(
                 "INTELLIGENT_ROUTING_VERSION", "v1", ("v1", "v2")
+            ),
+            image_prompts_in_chat=_environment_choice(
+                "IMAGE_PROMPTS_IN_CHAT", "text", ("text", "reject")
             ),
             router_policy_path=os.getenv("ROUTER_POLICY_PATH", ""),
             router_evidence_path=os.getenv("ROUTER_EVIDENCE_PATH", ""),

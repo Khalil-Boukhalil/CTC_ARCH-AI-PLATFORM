@@ -1,0 +1,180 @@
+"""Obtain an artifact specification from the routed model via the AI Router.
+
+Model selection, fallback, LiteLLM accounting and actual-model attribution stay
+in the router; this client only builds the planning conversation, parses the
+JSON answer and validates it against the schema (with a bounded repair loop).
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+from pydantic import ValidationError
+
+from .config import Settings
+from .prompts import repair_prompt, system_prompt
+from .schema import LIMITS, SpecEnvelope
+
+FORWARDED_USER_HEADERS = (
+    "x-openwebui-user-id", "x-openwebui-user-name", "x-openwebui-user-email",
+    "x-openwebui-user-role", "x-openwebui-chat-id", "x-request-id",
+)
+
+
+class SpecificationError(Exception):
+    """The model did not produce a valid artifact specification."""
+
+    def __init__(self, message: str, attempts: int, last_errors: str = ""):
+        super().__init__(message)
+        self.attempts = attempts
+        self.last_errors = last_errors
+
+
+class RouterUnavailable(Exception):
+    pass
+
+
+@dataclass
+class SpecResult:
+    envelope: SpecEnvelope
+    model_display_name: str | None
+    attempts: int
+    usage: dict[str, Any] | None = None
+    raw_json_bytes: int = 0
+    router_metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def extract_json_object(text: str) -> dict[str, Any]:
+    """Locate the outermost JSON object in a model reply (fences tolerated)."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("empty model reply")
+    stripped = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE | re.MULTILINE)
+    start, end = stripped.find("{"), stripped.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("no JSON object found in model reply")
+    candidate = stripped[start:end + 1]
+    if len(candidate.encode("utf-8")) > LIMITS["spec_json_bytes"]:
+        raise ValueError("specification JSON exceeds the size limit")
+    parsed = json.loads(candidate)
+    if not isinstance(parsed, dict):
+        raise ValueError("specification must be a JSON object")
+    return parsed
+
+
+def coerce_envelope(parsed: dict[str, Any], artifact_type: str) -> SpecEnvelope:
+    """Validate; tolerate a bare spec (no envelope) and a missing artifact_type."""
+    payload = parsed if "spec" in parsed else {"spec": parsed}
+    spec = payload.get("spec")
+    if isinstance(spec, dict) and "artifact_type" not in spec:
+        spec = {**spec, "artifact_type": artifact_type}
+        payload = {"spec": spec}
+    envelope = SpecEnvelope.model_validate(payload)
+    if envelope.spec.artifact_type != artifact_type:
+        raise ValueError(f"model produced a {envelope.spec.artifact_type} spec but {artifact_type} was requested")
+    return envelope
+
+
+def _trim_context(messages: list[dict[str, Any]], settings: Settings) -> list[dict[str, Any]]:
+    """Keep the tail of the conversation (user/assistant only) within bounds."""
+    kept: list[dict[str, Any]] = []
+    budget = settings.max_context_chars
+    for message in reversed(messages):
+        role = message.get("role")
+        if role not in ("user", "assistant"):
+            continue
+        content = message.get("content", "")
+        if isinstance(content, list):
+            content = " ".join(
+                str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") in ("text", "input_text")
+            )
+        if not isinstance(content, str):
+            continue
+        if len(content) > budget:
+            content = content[-budget:]
+        kept.append({"role": role, "content": content})
+        budget -= len(content)
+        if len(kept) >= settings.max_context_messages or budget <= 0:
+            break
+    return list(reversed(kept))
+
+
+class RouterSpecClient:
+    def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None):
+        self.settings = settings
+        self.client = client or httpx.AsyncClient(timeout=httpx.Timeout(settings.router_timeout_seconds, connect=10.0))
+        self._owns_client = client is None
+
+    async def close(self) -> None:
+        if self._owns_client:
+            await self.client.aclose()
+
+    async def _complete(self, messages: list[dict[str, Any]], user_headers: dict[str, str]) -> tuple[str, str | None, dict | None, dict]:
+        headers = {"Authorization": f"Bearer {self.settings.router_api_key}", "Content-Type": "application/json"}
+        headers.update({key: value for key, value in user_headers.items() if key.lower() in FORWARDED_USER_HEADERS})
+        payload = {
+            "model": self.settings.auto_model_id,
+            "messages": messages,
+            "stream": False,
+            "max_completion_tokens": self.settings.max_completion_tokens,
+        }
+        try:
+            response = await self.client.post(f"{self.settings.router_base_url}/chat/completions", json=payload, headers=headers)
+        except httpx.HTTPError as error:
+            raise RouterUnavailable(type(error).__name__) from error
+        if response.status_code >= 400:
+            raise RouterUnavailable(f"router returned HTTP {response.status_code}")
+        body = response.json()
+        try:
+            text = body["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as error:
+            raise RouterUnavailable("router response had no message content") from error
+        model_display = body.get("model") if isinstance(body.get("model"), str) else None
+        usage = body.get("usage") if isinstance(body.get("usage"), dict) else None
+        metadata = {
+            "provider": response.headers.get("x-litellm-provider"),
+            "request_id": response.headers.get("x-request-id"),
+        }
+        return text, model_display, usage, metadata
+
+    async def plan(self, *, artifact_type: str, messages: list[dict[str, Any]], user_headers: dict[str, str]) -> SpecResult:
+        conversation = [{"role": "system", "content": system_prompt(artifact_type)}, *_trim_context(messages, self.settings)]
+        attempts = 0
+        last_errors = ""
+        usage_total: dict[str, Any] | None = None
+        model_display: str | None = None
+        metadata: dict[str, Any] = {}
+        while attempts <= self.settings.spec_repair_attempts:
+            attempts += 1
+            text, model_display, usage, metadata = await self._complete(conversation, user_headers)
+            if usage:
+                usage_total = usage if usage_total is None else {
+                    key: (usage_total.get(key, 0) or 0) + (usage.get(key, 0) or 0)
+                    for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                }
+            try:
+                parsed = extract_json_object(text)
+                envelope = coerce_envelope(parsed, artifact_type)
+                return SpecResult(
+                    envelope=envelope, model_display_name=model_display, attempts=attempts,
+                    usage=usage_total, raw_json_bytes=len(text.encode("utf-8")), router_metadata=metadata,
+                )
+            except (ValueError, ValidationError, json.JSONDecodeError) as error:
+                last_errors = _describe(error)
+                conversation = conversation + [
+                    {"role": "assistant", "content": text[:20000]},
+                    {"role": "user", "content": repair_prompt(last_errors)},
+                ]
+        raise SpecificationError("model did not produce a valid artifact specification", attempts, last_errors)
+
+
+def _describe(error: Exception) -> str:
+    if isinstance(error, ValidationError):
+        lines = []
+        for item in error.errors()[:25]:
+            location = ".".join(str(part) for part in item.get("loc", ()))
+            lines.append(f"- {location}: {item.get('msg')}")
+        return "\n".join(lines)
+    return f"- {error}"

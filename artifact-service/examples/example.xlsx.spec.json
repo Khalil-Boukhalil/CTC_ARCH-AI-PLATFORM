@@ -1,0 +1,83 @@
+{
+  "spec": {
+    "artifact_type": "xlsx",
+    "title": "BOQ Estimate",
+    "sheets": [
+      {
+        "name": "BOQ",
+        "columns": [
+          {
+            "header": "Item",
+            "format": "text"
+          },
+          {
+            "header": "Description",
+            "format": "text",
+            "width": 36
+          },
+          {
+            "header": "Unit",
+            "format": "text"
+          },
+          {
+            "header": "Quantity",
+            "format": "decimal"
+          },
+          {
+            "header": "Rate",
+            "format": "currency"
+          },
+          {
+            "header": "Amount",
+            "format": "currency"
+          }
+        ],
+        "rows": [
+          [
+            "1.1",
+            "Concrete C30 in slabs",
+            "m3",
+            120,
+            95.5,
+            {
+              "formula": "=D2*E2"
+            }
+          ],
+          [
+            "1.2",
+            "Blockwork 200mm",
+            "m2",
+            480,
+            38,
+            {
+              "formula": "=D3*E3"
+            }
+          ]
+        ],
+        "totals": {
+          "Amount": "sum"
+        }
+      },
+      {
+        "name": "Summary",
+        "columns": [
+          {
+            "header": "Metric",
+            "format": "text"
+          },
+          {
+            "header": "Value",
+            "format": "percent"
+          }
+        ],
+        "rows": [
+          [
+            "Contingency",
+            0.07
+          ]
+        ],
+        "as_table": false
+      }
+    ]
+  }
+}

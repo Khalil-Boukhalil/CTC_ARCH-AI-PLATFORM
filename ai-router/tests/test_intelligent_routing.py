@@ -149,10 +149,22 @@ def test_image_analysis_only_uses_vision_capable_models():
     }
 
 
-def test_image_generation_never_enters_text_complexity_router():
-    service = RoutingService(Settings(intelligent_routing_enabled=True))
+def test_image_generation_is_rejected_in_strict_mode():
+    service = RoutingService(Settings(intelligent_routing_enabled=True, image_prompts_in_chat="reject"))
     with pytest.raises(ImageGenerationRequiresImageEndpoint):
         service.decide("Generate an image of a modern villa")
+
+
+def test_image_prompt_in_chat_routes_as_text_by_default_with_guard_metadata():
+    """Open WebUI generates the image first and then continues the chat; the
+    follow-up completion (and history-embedding background tasks) must not fail."""
+    service = RoutingService(Settings(intelligent_routing_enabled=True))
+    decision = service.decide("Generate an image of a modern villa")
+    assert decision.modality == Modality.TEXT
+    assert decision.modality_guard == "image_prompt_routed_as_text"
+    assert decision.selected_model
+    plain = service.decide("What is concrete?")
+    assert plain.modality_guard is None
 
 
 def test_feature_flag_preserves_legacy_routing():

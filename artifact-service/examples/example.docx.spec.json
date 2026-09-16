@@ -1,0 +1,60 @@
+{
+  "spec": {
+    "artifact_type": "docx",
+    "title": "Weekly Progress Report",
+    "subtitle": "Cedar Grove (synthetic)",
+    "author": "Site team",
+    "blocks": [
+      {
+        "type": "heading",
+        "text": "Status",
+        "level": 1
+      },
+      {
+        "type": "paragraph",
+        "text": "Planned 62%, actual 57%: five percentage points behind plan."
+      },
+      {
+        "type": "bullets",
+        "items": [
+          "Block delivery delayed by one week",
+          "Additional masonry crew starts 14 August"
+        ]
+      },
+      {
+        "type": "table",
+        "table": {
+          "headers": [
+            "Package",
+            "Planned %",
+            "Actual %"
+          ],
+          "rows": [
+            [
+              "Substructure",
+              100,
+              100
+            ],
+            [
+              "Superstructure",
+              62,
+              57
+            ]
+          ]
+        }
+      },
+      {
+        "type": "heading",
+        "text": "Next steps",
+        "level": 2
+      },
+      {
+        "type": "numbered",
+        "items": [
+          "Confirm crew mobilisation",
+          "Re-baseline the programme"
+        ]
+      }
+    ]
+  }
+}

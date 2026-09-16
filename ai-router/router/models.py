@@ -60,3 +60,4 @@ class RoutingDecision:
     router_version: str = "v1"
     policy_version: str | None = None
     score_margin: float | None = None
+    modality_guard: str | None = None

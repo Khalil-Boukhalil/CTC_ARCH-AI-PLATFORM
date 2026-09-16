@@ -119,3 +119,25 @@ Build from the project root:
 ```powershell
 docker compose build open-webui
 ```
+
+## Artifact generation (Word / Excel / PowerPoint)
+
+> Branch `experiment/artifact-generation-v1`. See `docs/artifact-generation-v1.md`.
+
+`ctc-artifact-generation.patch` adds one hook to `process_chat_payload`, right after the
+image dispatch: when the message is not an image request, the CTC-owned module
+`backend/open_webui/utils/ctc_artifacts.py` (copied into the image next to upstream
+utils) asks the internal artifact service whether the latest user message explicitly
+requests a `.docx`, `.xlsx` or `.pptx`. If so, the service plans the file through the AI
+Router's routed model, renders it with trusted server code and returns the bytes; the
+module stores them with upstream `upload_file_handler` (owner = requesting user, linked
+to the chat message), emits the native `files` event so the message shows a downloadable
+attachment, and adds a system context so the model's reply can tell the user the file is
+ready. Every failure path leaves the normal text chat unchanged.
+
+The feature is enabled by `CTC_ARTIFACT_SERVICE_BASE_URL` / `CTC_ARTIFACT_SERVICE_API_KEY`;
+an empty URL disables it at runtime without a rebuild. The module is unit-tested without
+the Open WebUI runtime: `py -3.12 -m pytest -q openwebui-custom/tests`.
+
+The same image also carries the repaired image-generation flow: the missing LiteLLM alias
+`ctc-openai-image` and the router's `IMAGE_PROMPTS_IN_CHAT` policy (see the artifact doc).

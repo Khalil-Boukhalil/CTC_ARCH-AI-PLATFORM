@@ -1,0 +1,56 @@
+{
+  "spec": {
+    "artifact_type": "pptx",
+    "title": "CTC ARCH AI Platform",
+    "slides": [
+      {
+        "type": "title",
+        "title": "CTC ARCH AI Platform",
+        "subtitle": "Internal multi-model assistant"
+      },
+      {
+        "type": "bullets",
+        "title": "What it does",
+        "bullets": [
+          "Routes requests to the best model",
+          "Generates documents",
+          "Tracks cost"
+        ],
+        "notes": "Speaker notes."
+      },
+      {
+        "type": "table",
+        "title": "Benchmark",
+        "table": {
+          "headers": [
+            "Model",
+            "Quality"
+          ],
+          "rows": [
+            [
+              "Luna",
+              9.36
+            ],
+            [
+              "Sol",
+              9.59
+            ]
+          ]
+        }
+      },
+      {
+        "type": "section",
+        "title": "Next steps"
+      },
+      {
+        "type": "bullets",
+        "title": "Roadmap",
+        "bullets": [
+          "Pilot",
+          "Feedback",
+          "Scale"
+        ]
+      }
+    ]
+  }
+}
