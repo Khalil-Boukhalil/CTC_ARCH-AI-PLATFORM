@@ -1,8 +1,23 @@
-# CTC ARCH premium UI v2 (experimental)
+# CTC ARCH premium UI v2
 
-Branch: `experiment/premium-ui-v2`. Stable state: tag `stable-before-premium-ui-v2`
-(commit `3aaa413` on `premium-admin-dashboard-v1`). The experiment is frontend-only:
-no API, routing, attribution, RBAC, provider, database or Docker-network change.
+Promoted to production on `main` (tag `premium-ui-v2-production`). Developed on
+`experiment/premium-ui-v2`. Pre-promotion state: tag `stable-before-premium-ui-v2` =
+`pre-premium-ui-v2-production-promotion` (commit `3aaa413`, branch
+`premium-admin-dashboard-v1`). The change is frontend-only: no API, routing,
+attribution, RBAC, provider, database or Docker-network change.
+
+## Production deployment
+
+Production (`https://ai.ctc-arch.local`) uses the normal `docker-compose.yml` and
+`Caddyfile`; only the two frontend images are rebuilt from this source:
+
+```powershell
+docker compose build open-webui admin-dashboard
+docker compose up -d --no-deps open-webui admin-dashboard
+```
+
+The previous production images are kept as `ctc-arch/open-webui:stable-v1` and
+`ctc-arch/admin-dashboard:stable-v1`.
 
 ## What changed
 
@@ -18,7 +33,7 @@ no API, routing, attribution, RBAC, provider, database or Docker-network change.
 | Admin panel | CTC header with segmented section navigation; users table restyled. |
 | Insights dashboard | React console rebuilt: rail + header shell, section pages, validated 5-hue chart palette with an "Other" fold, dark mode toggle. Still reads only the three existing admin endpoints. |
 
-## Running the experiment (production untouched)
+## Running a side-by-side experiment (optional)
 
 ```powershell
 .\scripts\experimental\prepare-volume.ps1   # copies the open-webui volume once
@@ -30,14 +45,30 @@ The experimental stack has its own image tags, container names, Caddy on
 `127.0.0.1:8443` and a copied data volume. It joins the production network only to reach
 the AI Router and the Admin API. Employees keep using `https://ai.ctc-arch.local`.
 
-## Returning to the stable UI
+## Rollback of production to the v1 UI (data is kept)
+
+Rollback swaps the two frontend images only. PostgreSQL, Redis, LiteLLM, the AI Router,
+the Admin API and every volume (including `open-webui`) stay as they are, so chats,
+projects and analytics created after the promotion are preserved.
+
+Fast path (preserved images, no rebuild):
 
 ```powershell
-git checkout premium-admin-dashboard-v1      # or: git checkout stable-before-premium-ui-v2
+docker tag ctc-arch/open-webui:stable-v1 ctc-arch/open-webui:0.11.0
+docker tag ctc-arch/admin-dashboard:stable-v1 ctc-arch/admin-dashboard:1.0
+docker compose up -d --no-deps open-webui admin-dashboard
 ```
 
-Production containers were never rebuilt or restarted by the experiment, so nothing else
-is required. To remove the experiment's containers: `.\scripts\experimental\down.ps1`.
+Source path (rebuild from the stable checkpoint):
+
+```powershell
+git checkout stable-before-premium-ui-v2
+docker compose build open-webui admin-dashboard
+docker compose up -d --no-deps open-webui admin-dashboard
+```
+
+Return to v2 afterwards with `git checkout main` and the production deployment
+commands above.
 
 ## Maintaining the patch
 
