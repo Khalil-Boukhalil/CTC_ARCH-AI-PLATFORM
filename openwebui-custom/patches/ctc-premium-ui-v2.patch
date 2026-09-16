@@ -21,7 +21,7 @@ index b0d4965..80bee06 100644
  									{history}
  									bind:selectedModels
 diff --git a/src/lib/components/chat/Messages/ResponseMessage.svelte b/src/lib/components/chat/Messages/ResponseMessage.svelte
-index 83e8aa9..edabf56 100644
+index 83e8aa9..000656d 100644
 --- a/src/lib/components/chat/Messages/ResponseMessage.svelte
 +++ b/src/lib/components/chat/Messages/ResponseMessage.svelte
 @@ -45,6 +45,7 @@
@@ -32,7 +32,29 @@ index 83e8aa9..edabf56 100644
  	import Spinner from '$lib/components/common/Spinner.svelte';
  	import WebSearchResults from './ResponseMessage/WebSearchResults.svelte';
  	import Sparkles from '$lib/components/icons/Sparkles.svelte';
-@@ -1575,11 +1576,8 @@
+@@ -661,8 +662,11 @@
+ 		style="scroll-margin-top: 3rem;"
+ 	>
+ 		<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `}>
++			<!-- CTC-ARCH: the routed entry point is presented as the platform, not as a model. -->
+ 			<ProfileImage
+-				src={`${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id}&lang=${$i18n.language}`}
++				src={model?.id === 'ctc-arch-auto'
++					? `${WEBUI_BASE_URL}/static/ctc-arch-logo.jpg`
++					: `${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id}&lang=${$i18n.language}`}
+ 				className={'size-7 assistant-message-profile-image'}
+ 			/>
+ 		</div>
+@@ -672,7 +676,7 @@
+ 				<Name>
+ 					<Tooltip content={model?.name ?? message.model} placement="top-start">
+ 						<span id="response-message-model-name" class="line-clamp-1 text-black dark:text-white">
+-							{model?.name ?? message.model}
++							{model?.id === 'ctc-arch-auto' ? 'CTC ARCH AI' : (model?.name ?? message.model)}
+ 						</span>
+ 					</Tooltip>
+ 				</Name>
+@@ -1575,11 +1579,8 @@
  						{/if}
  					</div>
  

@@ -42,6 +42,14 @@
 	flex-shrink: 0;
 }
 
+@media (max-width: 640px) {
+	/* Keep the header to one line on phones: title only. */
+	.ctc-chat-header .ctc-crumbs > a,
+	.ctc-chat-header .ctc-crumbs-sep {
+		display: none;
+	}
+}
+
 .ctc-chat-banners {
 	padding: 0 12px 8px;
 }
