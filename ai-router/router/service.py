@@ -5,11 +5,12 @@ from typing import Any
 
 from .classifier import classify
 from .complexity import ComplexityEngine, ComplexityInput
+from .complexity_v2 import ComplexityEngineV2
 from .config import Settings
 from .model_scoring import DEFAULT_EVIDENCE_PATH, BenchmarkEvidenceStore, DynamicModelScorer
 from .models import Modality, RoutingDecision, TaskCategory
 from .modality import classify_modality
-from .policy import DEFAULT_POLICY_PATH, RouterPolicy
+from .policy import DEFAULT_POLICY_PATH, DEFAULT_POLICY_PATH_V2, RouterPolicy
 from .rules import DETAIL_SIGNALS
 from .task_classifier import classify_task
 
@@ -80,10 +81,30 @@ def extract_file_metadata(payload: dict[str, Any]) -> tuple[tuple[str, ...], int
 
 
 class RoutingService:
+    """Intelligent router. The engine version is selected by configuration:
+
+    * ``v1`` (default): six-component complexity engine and the V1 policy.
+    * ``v2``: eight-component Complexity Engine V2 and the V2 policy, which may
+      additionally enable Pareto tiering and evidence-based vision eligibility.
+
+    Both policies ship in the image, so switching versions is a restart with a
+    different environment value; no rebuild is required.
+    """
+
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.policy = RouterPolicy.load(settings.router_policy_path or DEFAULT_POLICY_PATH)
-        self.complexity_engine = ComplexityEngine(self.policy)
+        self.router_version = settings.intelligent_routing_version
+        if settings.router_policy_path:
+            policy_path = settings.router_policy_path
+        elif self.router_version == "v2":
+            policy_path = DEFAULT_POLICY_PATH_V2
+        else:
+            policy_path = DEFAULT_POLICY_PATH
+        self.policy = RouterPolicy.load(policy_path)
+        if self.policy.complexity_engine == "v2":
+            self.complexity_engine: ComplexityEngine | ComplexityEngineV2 = ComplexityEngineV2(self.policy)
+        else:
+            self.complexity_engine = ComplexityEngine(self.policy)
         self.evidence = BenchmarkEvidenceStore.load(
             settings.router_evidence_path or DEFAULT_EVIDENCE_PATH
         )
@@ -181,6 +202,16 @@ class RoutingService:
             specialist_enabled=self.settings.artifact_specialist_experiment_enabled,
         )
         eligible = [candidate for candidate in candidates if candidate.eligible]
+        common = {
+            "modality": modality,
+            "category_confidence": task.confidence,
+            "complexity": complexity.as_dict(),
+            "dynamic_weights": dynamic_weights,
+            "candidates": tuple(candidate.as_dict() for candidate in candidates),
+            "intelligent_routing": True,
+            "router_version": self.router_version,
+            "policy_version": self.policy.version,
+        }
         if len(eligible) < 2:
             legacy = self._legacy_decide(prompt)
             return RoutingDecision(
@@ -189,14 +220,10 @@ class RoutingService:
                 fallback_model=legacy.fallback_model,
                 reason="intelligent routing had fewer than two eligible models; "
                 "used legacy availability path",
-                modality=modality,
-                category_confidence=task.confidence,
-                complexity=complexity.as_dict(),
-                dynamic_weights=dynamic_weights,
-                candidates=tuple(candidate.as_dict() for candidate in candidates),
-                intelligent_routing=True,
+                **common,
             )
         primary, fallback = eligible[:2]
+        margin = round((primary.score or 0.0) - (fallback.score or 0.0), 4)
         return RoutingDecision(
             category=task.category,
             selected_model=primary.model,
@@ -204,16 +231,13 @@ class RoutingService:
             reason=(
                 f"highest dynamic benchmark score {primary.score:.4f}; "
                 f"{primary.evidence_basis} evidence n={primary.evidence_sample_size}; "
-                f"quality gate={self.policy.quality_gate:.1f}"
+                f"quality gate={self.policy.quality_gate:.1f}; "
+                f"margin over {fallback.model}={margin:.4f}"
             ),
-            modality=modality,
-            category_confidence=task.confidence,
-            complexity=complexity.as_dict(),
-            dynamic_weights=dynamic_weights,
-            candidates=tuple(candidate.as_dict() for candidate in candidates),
             evidence_basis=primary.evidence_basis,
             evidence_sample_size=primary.evidence_sample_size,
             evidence_confidence=primary.confidence,
             specialist_override=primary.specialist_override,
-            intelligent_routing=True,
+            score_margin=margin,
+            **common,
         )

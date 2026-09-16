@@ -1,0 +1,900 @@
+{
+  "router_v1": {
+    "benchmark": {
+      "accuracy": 0.52,
+      "within_one_class": 0.8,
+      "major_errors": 10,
+      "mean_absolute_class_error": 0.68,
+      "macro_f1": 0.523361013986014,
+      "per_class": {
+        "easy": {
+          "precision": 0.6,
+          "recall": 0.8181818181818182,
+          "f1": 0.6923076923076923,
+          "support": 11
+        },
+        "medium": {
+          "precision": 0.5384615384615384,
+          "recall": 0.3684210526315789,
+          "f1": 0.4375,
+          "support": 19
+        },
+        "hard": {
+          "precision": 0.4,
+          "recall": 0.3333333333333333,
+          "f1": 0.3636363636363636,
+          "support": 12
+        },
+        "critical": {
+          "precision": 0.5,
+          "recall": 0.75,
+          "f1": 0.6,
+          "support": 8
+        }
+      },
+      "confusion_matrix": {
+        "easy": {
+          "easy": 9,
+          "medium": 1,
+          "hard": 1,
+          "critical": 0
+        },
+        "medium": {
+          "easy": 3,
+          "medium": 7,
+          "hard": 5,
+          "critical": 4
+        },
+        "hard": {
+          "easy": 3,
+          "medium": 3,
+          "hard": 4,
+          "critical": 2
+        },
+        "critical": {
+          "easy": 0,
+          "medium": 2,
+          "hard": 0,
+          "critical": 6
+        }
+      }
+    },
+    "holdout": {
+      "accuracy": 0.4,
+      "within_one_class": 0.7,
+      "major_errors": 6,
+      "mean_absolute_class_error": 0.9,
+      "macro_f1": 0.3319805194805195,
+      "per_class": {
+        "easy": {
+          "precision": 0.625,
+          "recall": 0.8333333333333334,
+          "f1": 0.7142857142857143,
+          "support": 6
+        },
+        "medium": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 6
+        },
+        "hard": {
+          "precision": 0.5,
+          "recall": 0.16666666666666666,
+          "f1": 0.25,
+          "support": 6
+        },
+        "critical": {
+          "precision": 0.2222222222222222,
+          "recall": 1.0,
+          "f1": 0.3636363636363636,
+          "support": 2
+        }
+      },
+      "confusion_matrix": {
+        "easy": {
+          "easy": 5,
+          "medium": 1,
+          "hard": 0,
+          "critical": 0
+        },
+        "medium": {
+          "easy": 1,
+          "medium": 0,
+          "hard": 1,
+          "critical": 4
+        },
+        "hard": {
+          "easy": 2,
+          "medium": 0,
+          "hard": 1,
+          "critical": 3
+        },
+        "critical": {
+          "easy": 0,
+          "medium": 0,
+          "hard": 0,
+          "critical": 2
+        }
+      }
+    }
+  },
+  "router_v2": {
+    "benchmark": {
+      "accuracy": 0.64,
+      "within_one_class": 0.96,
+      "major_errors": 2,
+      "mean_absolute_class_error": 0.4,
+      "macro_f1": 0.6401709401709401,
+      "per_class": {
+        "easy": {
+          "precision": 0.8888888888888888,
+          "recall": 0.7272727272727273,
+          "f1": 0.7999999999999999,
+          "support": 11
+        },
+        "medium": {
+          "precision": 0.7058823529411765,
+          "recall": 0.631578947368421,
+          "f1": 0.6666666666666667,
+          "support": 19
+        },
+        "hard": {
+          "precision": 0.5,
+          "recall": 0.5833333333333334,
+          "f1": 0.5384615384615384,
+          "support": 12
+        },
+        "critical": {
+          "precision": 0.5,
+          "recall": 0.625,
+          "f1": 0.5555555555555556,
+          "support": 8
+        }
+      },
+      "confusion_matrix": {
+        "easy": {
+          "easy": 8,
+          "medium": 3,
+          "hard": 0,
+          "critical": 0
+        },
+        "medium": {
+          "easy": 1,
+          "medium": 12,
+          "hard": 4,
+          "critical": 2
+        },
+        "hard": {
+          "easy": 0,
+          "medium": 2,
+          "hard": 7,
+          "critical": 3
+        },
+        "critical": {
+          "easy": 0,
+          "medium": 0,
+          "hard": 3,
+          "critical": 5
+        }
+      }
+    },
+    "holdout": {
+      "accuracy": 0.6,
+      "within_one_class": 0.95,
+      "major_errors": 1,
+      "mean_absolute_class_error": 0.45,
+      "macro_f1": 0.577020202020202,
+      "per_class": {
+        "easy": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 6
+        },
+        "medium": {
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "support": 6
+        },
+        "hard": {
+          "precision": 0.4,
+          "recall": 0.3333333333333333,
+          "f1": 0.3636363636363636,
+          "support": 6
+        },
+        "critical": {
+          "precision": 0.2857142857142857,
+          "recall": 1.0,
+          "f1": 0.4444444444444445,
+          "support": 2
+        }
+      },
+      "confusion_matrix": {
+        "easy": {
+          "easy": 6,
+          "medium": 0,
+          "hard": 0,
+          "critical": 0
+        },
+        "medium": {
+          "easy": 0,
+          "medium": 2,
+          "hard": 3,
+          "critical": 1
+        },
+        "hard": {
+          "easy": 0,
+          "medium": 0,
+          "hard": 2,
+          "critical": 4
+        },
+        "critical": {
+          "easy": 0,
+          "medium": 0,
+          "hard": 0,
+          "critical": 2
+        }
+      }
+    },
+    "policy_version": "ctc-arch-intelligent-router-v2",
+    "weights": {
+      "reasoning": 0.2,
+      "constraints": 0.15,
+      "context": 0.05,
+      "artifacts": 0.1,
+      "computation": 0.15,
+      "task_depth": 0.15,
+      "risk": 0.1,
+      "judgment": 0.1
+    },
+    "thresholds": {
+      "easy_max": 10.61,
+      "medium_max": 15.35,
+      "hard_max": 20.1
+    }
+  },
+  "category_accuracy": {
+    "benchmark": 0.98,
+    "benchmark_misses": [
+      "GEN-05 (general -> complex_reasoning)"
+    ],
+    "holdout": 0.75,
+    "holdout_misses": [
+      "VAL-CON-01 (construction -> general)",
+      "VAL-QS-01 (estimating_qs -> general)",
+      "VAL-ARC-03 (architecture_design -> professional_writing)",
+      "VAL-WRI-03 (professional_writing -> construction)",
+      "VAL-REA-02 (complex_reasoning -> construction)"
+    ]
+  },
+  "routing": {
+    "v1": {
+      "overall": {
+        "ctc-openai": 39,
+        "ctc-openai-sol": 6,
+        "ctc-qwen-balanced": 5
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-qwen-balanced": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai": 9,
+          "ctc-openai-sol": 3
+        },
+        "easy": {
+          "ctc-openai": 13,
+          "ctc-qwen-balanced": 1,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 9,
+          "ctc-openai-sol": 1
+        },
+        "medium": {
+          "ctc-openai": 8,
+          "ctc-qwen-balanced": 4,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 28,
+        "ctc-qwen-balanced": 12,
+        "ctc-qwen-strong": 5,
+        "ctc-gemini": 5
+      },
+      "mean_margin": 1.0034,
+      "min_margin": 0.1562
+    },
+    "v2": {
+      "overall": {
+        "ctc-openai": 44,
+        "ctc-openai-sol": 6
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-openai": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai-sol": 4,
+          "ctc-openai": 6
+        },
+        "easy": {
+          "ctc-openai": 8,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 14
+        },
+        "medium": {
+          "ctc-openai": 16,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 34,
+        "ctc-qwen-balanced": 11,
+        "ctc-qwen-strong": 5
+      },
+      "mean_margin": 1.0959,
+      "min_margin": 0.6031
+    },
+    "v2_dominance": {
+      "overall": {
+        "ctc-openai": 44,
+        "ctc-openai-sol": 6
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-openai": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai-sol": 4,
+          "ctc-openai": 6
+        },
+        "easy": {
+          "ctc-openai": 8,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 14
+        },
+        "medium": {
+          "ctc-openai": 16,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 32,
+        "ctc-qwen-balanced": 13,
+        "ctc-qwen-strong": 5
+      },
+      "mean_margin": 1.1188,
+      "min_margin": 0.6031
+    },
+    "v2_vision_evidenced": {
+      "overall": {
+        "ctc-openai": 44,
+        "ctc-openai-sol": 6
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-openai": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai-sol": 4,
+          "ctc-openai": 6
+        },
+        "easy": {
+          "ctc-openai": 8,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 14
+        },
+        "medium": {
+          "ctc-openai": 16,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 34,
+        "ctc-qwen-balanced": 11,
+        "ctc-qwen-strong": 5
+      },
+      "mean_margin": 1.0959,
+      "min_margin": 0.6031
+    },
+    "v2_dominance_vision": {
+      "overall": {
+        "ctc-openai": 44,
+        "ctc-openai-sol": 6
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-openai": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai-sol": 4,
+          "ctc-openai": 6
+        },
+        "easy": {
+          "ctc-openai": 8,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 14
+        },
+        "medium": {
+          "ctc-openai": 16,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 32,
+        "ctc-qwen-balanced": 13,
+        "ctc-qwen-strong": 5
+      },
+      "mean_margin": 1.1188,
+      "min_margin": 0.6031
+    },
+    "v2_parity": {
+      "overall": {
+        "ctc-openai": 44,
+        "ctc-openai-sol": 6
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-openai": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai-sol": 4,
+          "ctc-openai": 6
+        },
+        "easy": {
+          "ctc-openai": 8,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 14
+        },
+        "medium": {
+          "ctc-openai": 16,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 34,
+        "ctc-qwen-balanced": 11,
+        "ctc-qwen-strong": 5
+      },
+      "mean_margin": 1.0959,
+      "min_margin": 0.6031
+    },
+    "v2_parity_vision": {
+      "overall": {
+        "ctc-openai": 44,
+        "ctc-openai-sol": 6
+      },
+      "by_category": {
+        "architecture_design": {
+          "ctc-openai": 5
+        },
+        "coding_automation": {
+          "ctc-openai": 5
+        },
+        "complex_reasoning": {
+          "ctc-openai-sol": 6
+        },
+        "construction": {
+          "ctc-openai": 5
+        },
+        "document_analysis": {
+          "ctc-openai": 5
+        },
+        "estimating_qs": {
+          "ctc-openai": 5
+        },
+        "excel_data": {
+          "ctc-openai": 5
+        },
+        "general": {
+          "ctc-openai": 4
+        },
+        "professional_writing": {
+          "ctc-openai": 5
+        },
+        "vision": {
+          "ctc-openai": 5
+        }
+      },
+      "by_difficulty": {
+        "critical": {
+          "ctc-openai-sol": 4,
+          "ctc-openai": 6
+        },
+        "easy": {
+          "ctc-openai": 8,
+          "ctc-openai-sol": 1
+        },
+        "hard": {
+          "ctc-openai": 14
+        },
+        "medium": {
+          "ctc-openai": 16,
+          "ctc-openai-sol": 1
+        }
+      },
+      "evidence_basis": {
+        "category": 45,
+        "difficulty": 5
+      },
+      "fallbacks": {
+        "ctc-openai-sol": 34,
+        "ctc-qwen-balanced": 11,
+        "ctc-qwen-strong": 5
+      },
+      "mean_margin": 1.0959,
+      "min_margin": 0.6031
+    }
+  },
+  "routing_differences_vs_v1": {
+    "v2": [
+      "VIS-01: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.2008)",
+      "VIS-02: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.1965)",
+      "VIS-03: ctc-qwen-balanced -> ctc-openai (vision/easy, margin 1.2398)",
+      "VIS-04: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.1905)",
+      "VIS-05: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.192)"
+    ],
+    "v2_dominance": [
+      "VIS-01: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.2008)",
+      "VIS-02: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.1965)",
+      "VIS-03: ctc-qwen-balanced -> ctc-openai (vision/easy, margin 1.2398)",
+      "VIS-04: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.1905)",
+      "VIS-05: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.192)"
+    ],
+    "v2_vision_evidenced": [
+      "VIS-01: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.2008)",
+      "VIS-02: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.1965)",
+      "VIS-03: ctc-qwen-balanced -> ctc-openai (vision/easy, margin 1.2398)",
+      "VIS-04: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.1905)",
+      "VIS-05: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.192)"
+    ],
+    "v2_dominance_vision": [
+      "VIS-01: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.2008)",
+      "VIS-02: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.1965)",
+      "VIS-03: ctc-qwen-balanced -> ctc-openai (vision/easy, margin 1.2398)",
+      "VIS-04: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.1905)",
+      "VIS-05: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.192)"
+    ],
+    "v2_parity": [
+      "VIS-01: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.2008)",
+      "VIS-02: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.1965)",
+      "VIS-03: ctc-qwen-balanced -> ctc-openai (vision/easy, margin 1.2398)",
+      "VIS-04: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.1905)",
+      "VIS-05: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.192)"
+    ],
+    "v2_parity_vision": [
+      "VIS-01: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.2008)",
+      "VIS-02: ctc-qwen-balanced -> ctc-openai (vision/medium, margin 1.1965)",
+      "VIS-03: ctc-qwen-balanced -> ctc-openai (vision/easy, margin 1.2398)",
+      "VIS-04: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.1905)",
+      "VIS-05: ctc-qwen-balanced -> ctc-openai (vision/hard, margin 1.192)"
+    ]
+  },
+  "qwen_balanced_selections": {
+    "v1": 5,
+    "v2": 0,
+    "v2_dominance": 0,
+    "v2_vision_evidenced": 0,
+    "v2_dominance_vision": 0,
+    "v2_parity": 0,
+    "v2_parity_vision": 0
+  },
+  "qwen_pareto_by_category": [
+    {
+      "category": "architecture_design",
+      "qwen_quality": 7.5,
+      "qwen_latency_ms": 15708.0,
+      "qwen_cost_usd": 0.00086054,
+      "best_quality_model": "ctc-qwen-strong",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 2306.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    },
+    {
+      "category": "coding_automation",
+      "qwen_quality": 8.0,
+      "qwen_latency_ms": 14017.0,
+      "qwen_cost_usd": 0.00134665,
+      "best_quality_model": "ctc-claude-sonnet",
+      "fastest_model": "ctc-openai-sol",
+      "fastest_latency_ms": 1907.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    },
+    {
+      "category": "complex_reasoning",
+      "qwen_quality": 8.0,
+      "qwen_latency_ms": 11394.0,
+      "qwen_cost_usd": 0.00078934,
+      "best_quality_model": "ctc-openai-sol",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 2249.0,
+      "dominated_by": "none",
+      "note": ""
+    },
+    {
+      "category": "construction",
+      "qwen_quality": 10.0,
+      "qwen_latency_ms": 6037.0,
+      "qwen_cost_usd": 0.00053592,
+      "best_quality_model": "ctc-claude-sonnet",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 1767.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    },
+    {
+      "category": "document_analysis",
+      "qwen_quality": 9.6,
+      "qwen_latency_ms": 22720.0,
+      "qwen_cost_usd": 0.00260934,
+      "best_quality_model": "ctc-claude-opus",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 2256.0,
+      "dominated_by": "ctc-claude-sonnet,ctc-openai,ctc-openai-sol",
+      "note": ""
+    },
+    {
+      "category": "estimating_qs",
+      "qwen_quality": 8.0,
+      "qwen_latency_ms": 11224.0,
+      "qwen_cost_usd": 0.0009337,
+      "best_quality_model": "ctc-claude-sonnet",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 1707.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    },
+    {
+      "category": "excel_data",
+      "qwen_quality": 10.0,
+      "qwen_latency_ms": 5846.0,
+      "qwen_cost_usd": 0.00092309,
+      "best_quality_model": "ctc-openai",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 2086.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    },
+    {
+      "category": "general",
+      "qwen_quality": 8.833,
+      "qwen_latency_ms": 7234.0,
+      "qwen_cost_usd": 0.00054669,
+      "best_quality_model": "ctc-claude-sonnet",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 1931.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    },
+    {
+      "category": "professional_writing",
+      "qwen_quality": null,
+      "note": "no quality evidence"
+    },
+    {
+      "category": "vision",
+      "qwen_quality": 10.0,
+      "qwen_latency_ms": 12888.0,
+      "qwen_cost_usd": 0.00072409,
+      "best_quality_model": "ctc-claude-opus",
+      "fastest_model": "ctc-openai",
+      "fastest_latency_ms": 1701.0,
+      "dominated_by": "ctc-openai",
+      "note": ""
+    }
+  ]
+}

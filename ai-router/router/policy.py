@@ -8,10 +8,13 @@ from typing import Any
 
 
 DEFAULT_POLICY_PATH = Path(__file__).with_name("router_policy_v1.json")
+DEFAULT_POLICY_PATH_V2 = Path(__file__).with_name("router_policy_v2.json")
+ROUTER_VERSIONS = ("v1", "v2")
 COMPONENT_NAMES = (
     "reasoning", "constraints", "tokens", "files", "math", "task_depth"
 )
 SCORE_NAMES = ("quality", "reliability", "suitability", "cost", "latency")
+VISION_ELIGIBILITY_MODES = ("declared", "declared_or_evidenced")
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,11 @@ class RouterPolicy:
     dynamic_weights: DynamicWeightParameters
     minimum_evidence: dict[str, int]
     specialist_experiment: dict[str, Any]
+    complexity_engine: str = "v1"
+    aggregation_exponent: float = 1.0
+    dominance_enabled: bool = False
+    vision_eligibility: str = "declared"
+    minimum_vision_evidence: int = 3
 
     @classmethod
     def load(cls, path: str | Path = DEFAULT_POLICY_PATH) -> "RouterPolicy":
@@ -71,10 +79,11 @@ class RouterPolicy:
         complexity = data["complexity"]
         scoring = data["model_scoring"]
         raw_dynamic = scoring["dynamic_weights"]
+        eligibility = scoring.get("eligibility", {})
         policy = cls(
             version=str(data["policy_version"]),
             complexity_weights={
-                name: float(complexity["weights"][name]) for name in COMPONENT_NAMES
+                str(name): float(value) for name, value in complexity["weights"].items()
             },
             original_thresholds=Thresholds(**complexity["original_thresholds"]),
             active_thresholds=Thresholds(**complexity["active_thresholds"]),
@@ -92,13 +101,29 @@ class RouterPolicy:
             specialist_experiment=dict(
                 data["specialist_experiments"]["artifact_specialist"]
             ),
+            complexity_engine=str(complexity.get("engine", "v1")),
+            aggregation_exponent=float(complexity.get("aggregation_exponent", 1.0)),
+            dominance_enabled=bool(eligibility.get("pareto_dominance_enabled", False)),
+            vision_eligibility=str(eligibility.get("vision_eligibility", "declared")),
+            minimum_vision_evidence=int(eligibility.get("minimum_vision_evidence", 3)),
         )
         policy.validate()
         return policy
 
     def validate(self) -> None:
-        if set(self.complexity_weights) != set(COMPONENT_NAMES):
+        expected = COMPONENT_NAMES if self.complexity_engine == "v1" else None
+        if expected is not None and set(self.complexity_weights) != set(expected):
             raise ValueError("complexity weights must define all six components")
+        if not self.complexity_weights:
+            raise ValueError("complexity weights cannot be empty")
+        if self.complexity_engine not in ("v1", "v2"):
+            raise ValueError("complexity engine must be v1 or v2")
+        if not 1.0 <= self.aggregation_exponent <= 4.0:
+            raise ValueError("aggregation exponent must be within 1..4")
+        if self.vision_eligibility not in VISION_ELIGIBILITY_MODES:
+            raise ValueError("vision eligibility must be declared or declared_or_evidenced")
+        if self.minimum_vision_evidence < 1:
+            raise ValueError("minimum vision evidence must be positive")
         if any(value < 0 for value in self.complexity_weights.values()):
             raise ValueError("complexity weights cannot be negative")
         if not math.isclose(sum(self.complexity_weights.values()), 1.0, abs_tol=1e-9):

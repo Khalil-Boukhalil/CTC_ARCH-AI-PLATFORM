@@ -43,6 +43,7 @@ class Settings:
     upstream_connect_timeout_seconds: float = 10.0
     upstream_response_timeout_seconds: float = 180.0
     intelligent_routing_enabled: bool = False
+    intelligent_routing_version: str = "v1"
     router_policy_path: str = ""
     router_evidence_path: str = ""
     artifact_specialist_experiment_enabled: bool = False
@@ -96,6 +97,9 @@ class Settings:
             intelligent_routing_enabled=_environment_bool(
                 "INTELLIGENT_ROUTING_ENABLED", False
             ),
+            intelligent_routing_version=_environment_choice(
+                "INTELLIGENT_ROUTING_VERSION", "v1", ("v1", "v2")
+            ),
             router_policy_path=os.getenv("ROUTER_POLICY_PATH", ""),
             router_evidence_path=os.getenv("ROUTER_EVIDENCE_PATH", ""),
             artifact_specialist_experiment_enabled=_environment_bool(
@@ -115,6 +119,16 @@ class Settings:
     def model_display_name(self, model_alias: str) -> str | None:
         """Return only explicitly approved UI text; never expose an unknown alias."""
         return self.model_display_names.get(model_alias)
+
+
+def _environment_choice(name: str, default: str, choices: tuple[str, ...]) -> str:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    normalized = value.strip().casefold()
+    if normalized not in choices:
+        raise ValueError(f"{name} must be one of {', '.join(choices)}")
+    return normalized
 
 
 def _environment_bool(name: str, default: bool) -> bool:

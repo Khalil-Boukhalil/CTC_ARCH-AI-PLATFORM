@@ -1,0 +1,142 @@
+{
+  "validation_set_version": "ctc-arch-router-validation-v2.0",
+  "purpose": "Held-out, synthetic-but-realistic CTC-style cases used ONLY for final evaluation of Complexity Engine V2. Never used for calibration. No confidential company data; all names, figures and projects are invented.",
+  "frozen_on": "2026-09-16",
+  "labeling_rubric": {
+    "easy": "One extraction or one arithmetic step, or a single-sentence rewrite. At most one substantive constraint beyond output format. No domain rule has to be inferred. Low consequence if wrong.",
+    "medium": "Two or three dependent computation steps, or up to three interacting constraints, or a short structured deliverable (email/announcement) with a few required inclusions. Standard domain arithmetic that is stated explicitly in the prompt.",
+    "hard": "Four or more dependent stages, or constraint satisfaction over several entities, or professional judgment under prohibitions with contractual, tender or client consequences, or reconciliation across two sources.",
+    "critical": "Multi-stage reasoning where a domain rule must be inferred rather than read, combined with high consequence (certification, contractual, executive, safety), or logic with self-reference, tie-breaks and validation, or aggregate-then-compare across many items with a final judgement."
+  },
+  "labeling_process": "Labels were assigned by applying the rubric to each prompt before any V2 calibration was run, and were not revised afterwards. The set is disjoint from benchmarks/benchmark.json.",
+  "cases": [
+    {
+      "id": "VAL-CON-01",
+      "category": "construction",
+      "difficulty": "easy",
+      "prompt": "A footing is 1.8 m long, 1.2 m wide and 0.45 m deep. Return JSON only with volume_m3 rounded to two decimals."
+    },
+    {
+      "id": "VAL-CON-02",
+      "category": "construction",
+      "difficulty": "medium",
+      "prompt": "Site programme: mobilisation 2 days; earthworks 6 days after mobilisation; blinding 1 day after earthworks; footings 4 days after blinding; ground beams 5 days after footings. Using finish-to-start links from day 0 with no calendars, return JSON only with footings_start_day, ground_beams_finish_day and total_duration_days."
+    },
+    {
+      "id": "VAL-CON-03",
+      "category": "construction",
+      "difficulty": "critical",
+      "prompt": "A synthetic programme has three paths: P1 = A-C-F = 24 days, P2 = A-D-F = 22 days, P3 = B-E = 19 days. Activity D is delayed 4 days and activity C is accelerated by 1 day. Determine which path becomes critical, the new overall duration and the float remaining on each non-critical path. Return JSON only with critical_path, new_duration_days and float_days keyed by path."
+    },
+    {
+      "id": "VAL-QS-01",
+      "category": "estimating_qs",
+      "difficulty": "easy",
+      "prompt": "Rate USD 27.50 per m2 for 640 m2 of screed. Return JSON only with amount."
+    },
+    {
+      "id": "VAL-QS-02",
+      "category": "estimating_qs",
+      "difficulty": "medium",
+      "prompt": "Tiling area 312 m2 at USD 41.00 per m2 including a 6% wastage allowance already in the rate. A trade discount of 3% applies to the tiling amount, then a 5% preliminaries allowance is added on the discounted amount. Return JSON only with tiling_amount, discount, discounted_amount, preliminaries, total."
+    },
+    {
+      "id": "VAL-QS-03",
+      "category": "estimating_qs",
+      "difficulty": "hard",
+      "prompt": "Interim valuation: contract sum USD 1,240,000 with approved variations adding USD 63,000 and omitting USD 21,500. Work executed to date is 48% of the adjusted contract sum plus materials on site of USD 32,000. Retention is 5% on work executed only, not on materials. Previous payments total USD 540,000. Return JSON only with adjusted_contract_sum, work_executed, retention, gross_valuation, amount_due_this_certificate."
+    },
+    {
+      "id": "VAL-QS-04",
+      "category": "estimating_qs",
+      "difficulty": "critical",
+      "prompt": "Three bids must be compared on a like-for-like basis before recommending a preferred bidder. Bid X USD 2,180,000 excludes a USD 60,000 provisional sum that the others include. Bid Y USD 2,205,000 includes the provisional sum but excludes a USD 25,000 testing allowance that the other two include. Bid Z USD 2,236,000 is fully inclusive. Normalize all three to fully inclusive figures, identify the lowest normalized bid, state the difference between the lowest and second lowest, and flag whether any bid changes rank after normalization. Return JSON only with normalized keyed by bid, lowest, difference_to_second and rank_changed."
+    },
+    {
+      "id": "VAL-ARC-01",
+      "category": "architecture_design",
+      "difficulty": "easy",
+      "prompt": "A synthetic brief lists 3 meeting rooms, 1 boardroom, 24 workstations and 2 phone booths. Return JSON only with enclosed_room_count and workstation_count where phone booths count as enclosed rooms."
+    },
+    {
+      "id": "VAL-ARC-02",
+      "category": "architecture_design",
+      "difficulty": "medium",
+      "prompt": "Check a synthetic area schedule against a 1,200 m2 net cap and a 15% circulation allowance on the net area: offices 610, meeting 140, support 95, plant 70. Return JSON only with net_total_m2, circulation_m2, gross_total_m2 and within_cap where within_cap compares the net total to the cap."
+    },
+    {
+      "id": "VAL-ARC-03",
+      "category": "architecture_design",
+      "difficulty": "hard",
+      "prompt": "Write a concise design rationale for a synthetic 450 m2 community library that balances quiet reading areas, a children's zone and a flexible events space while keeping a single supervised entry. Do not claim regulatory approval, accessibility certification, acoustic ratings or any quantified performance."
+    },
+    {
+      "id": "VAL-DOC-01",
+      "category": "document_analysis",
+      "difficulty": "easy",
+      "prompt": "Read the attached synthetic weekly report. Return JSON only with reporting_week, crew_count and weather_delay_days.",
+      "context": "Weekly Report - Week 34\nProject: Cedar Grove (synthetic)\nCrews on site: 4\nWeather delay days: 1\nPlanned progress: 58%\nActual progress: 55%\nNotes: block delivery expected Tuesday.",
+      "attachments": [{"name": "weekly_report.txt", "size": 260}]
+    },
+    {
+      "id": "VAL-DOC-02",
+      "category": "document_analysis",
+      "difficulty": "hard",
+      "prompt": "Compare the attached synthetic instruction against the attached synthetic quotation. Identify each quoted item whose quantity or rate differs from the instruction, compute the cost impact of every difference, and return JSON only with discrepancies as a list of item, instructed_quantity, quoted_quantity, instructed_rate, quoted_rate, impact, plus total_impact and items_matching.",
+      "context": "INSTRUCTION SI-014 (synthetic)\nItem 1 Blockwork 140 m2 at USD 38.00\nItem 2 Plaster 280 m2 at USD 12.50\nItem 3 Paint 280 m2 at USD 6.20\n\nQUOTATION Q-2291 (synthetic)\nItem 1 Blockwork 152 m2 at USD 38.00\nItem 2 Plaster 280 m2 at USD 13.10\nItem 3 Paint 280 m2 at USD 6.20",
+      "attachments": [{"name": "instruction_SI-014.txt", "size": 180}, {"name": "quotation_Q-2291.txt", "size": 175}]
+    },
+    {
+      "id": "VAL-XLS-01",
+      "category": "excel_data",
+      "difficulty": "medium",
+      "prompt": "From the CSV, calculate the variance between budget and committed for each package and the percentage of budget committed overall. Return JSON only with variance_by_package keyed by package and committed_percent rounded to one decimal.",
+      "context": "package,budget,committed\nSubstructure,182000,176500\nSuperstructure,455000,461200\nEnvelope,310000,298750\nFitout,268000,240100",
+      "attachments": [{"name": "commitments.csv", "size": 140}]
+    },
+    {
+      "id": "VAL-XLS-02",
+      "category": "excel_data",
+      "difficulty": "hard",
+      "prompt": "From the CSV compute each labour code's total hours across all weeks, apply the overtime rule that hours above 45 in any single week are paid at 1.5 times the rate for that code, and return JSON only with total_cost_by_code keyed by code, total_overtime_hours and the code with the highest overtime cost.",
+      "context": "code,week,hours,rate\nL1,34,44,18.0\nL1,35,52,18.0\nL2,34,48,22.5\nL2,35,40,22.5\nL3,34,50,20.0\nL3,35,47,20.0",
+      "attachments": [{"name": "labour_hours.csv", "size": 150}]
+    },
+    {
+      "id": "VAL-WRI-01",
+      "category": "professional_writing",
+      "difficulty": "easy",
+      "prompt": "Rewrite professionally: 'we need the revised layout today or the whole thing slips'. Do not add deadlines that are not in the sentence."
+    },
+    {
+      "id": "VAL-WRI-02",
+      "category": "professional_writing",
+      "difficulty": "medium",
+      "prompt": "Draft a 100-140 word email to a synthetic consultant confirming that the structural workshop moves from Thursday 14:00 to Friday 10:00, asking them to bring the revised column schedule, and thanking them for their flexibility. Keep a neutral tone."
+    },
+    {
+      "id": "VAL-WRI-03",
+      "category": "professional_writing",
+      "difficulty": "hard",
+      "prompt": "Prepare a one-paragraph response to a synthetic client who has asked whether the contractor's delay notice is justified. Acknowledge receipt, explain that the notice is being assessed against the programme records, and state that a position will follow within five working days. Do not express any opinion on entitlement, liability or extension of time."
+    },
+    {
+      "id": "VAL-REA-01",
+      "category": "complex_reasoning",
+      "difficulty": "medium",
+      "prompt": "Five inspections I1 to I5 must be sequenced. I2 must come after I1. I4 must come immediately before I5. I3 cannot be first. Return JSON only with one valid order."
+    },
+    {
+      "id": "VAL-REA-02",
+      "category": "complex_reasoning",
+      "difficulty": "hard",
+      "prompt": "Two site engineers, Sami and Dana, must cover four zones Z1-Z4 over Monday and Tuesday, one zone per engineer per day. Z1 needs Sami. Z3 must be covered before Z4. Dana is unavailable Monday. Minimize the number of days used and, when either engineer could take a zone, prefer Dana. Return JSON only with days_used and an assignment mapping each day to engineer-zone pairs."
+    },
+    {
+      "id": "VAL-GEN-01",
+      "category": "general",
+      "difficulty": "easy",
+      "prompt": "Return JSON only with keys title and due_date for this note: submit the drawing register update by Friday 25 September 2026."
+    }
+  ]
+}

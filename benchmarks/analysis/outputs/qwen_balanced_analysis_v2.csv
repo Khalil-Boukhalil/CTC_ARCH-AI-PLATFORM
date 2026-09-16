@@ -1,0 +1,6 @@
+variant,case,category,difficulty,complexity,evidence_basis,evidence_n,quality,reliability,suitability,cost_efficiency,latency_efficiency,w_quality,w_reliability,w_suitability,w_cost,w_latency,final_score,runner_up,runner_up_score,score_difference,eligible_pool,why_qwen_won
+v1,VIS-01,vision,easy,22.74,category,5,10.0,10.0,10.0,5.2996,0.3834,0.3841,0.2,0.1727,0.1659,0.0773,8.4773,ctc-gemini,8.321,0.1563,"ctc-qwen-balanced,ctc-gemini",cost_efficiency:+0.521 latency_efficiency:-0.365
+v1,VIS-02,vision,medium,29.19,category,5,10.0,10.0,10.0,5.2996,0.3834,0.3938,0.2,0.1792,0.1562,0.0708,8.5848,ctc-gemini,8.4285,0.1563,"ctc-qwen-balanced,ctc-gemini",cost_efficiency:+0.491 latency_efficiency:-0.335
+v1,VIS-03,vision,medium,27.01,category,5,10.0,10.0,10.0,5.2996,0.3834,0.3905,0.2,0.177,0.1595,0.073,8.5484,ctc-gemini,8.3921,0.1563,"ctc-qwen-balanced,ctc-gemini",cost_efficiency:+0.501 latency_efficiency:-0.345
+v1,VIS-04,vision,medium,26.89,category,5,10.0,10.0,10.0,5.2996,0.3834,0.3903,0.2,0.1769,0.1597,0.0731,8.5464,ctc-gemini,8.3901,0.1563,"ctc-qwen-balanced,ctc-gemini",cost_efficiency:+0.502 latency_efficiency:-0.345
+v1,VIS-05,vision,medium,26.65,category,5,10.0,10.0,10.0,5.2996,0.3834,0.39,0.2,0.1767,0.16,0.0734,8.5424,ctc-gemini,8.3862,0.1562,"ctc-qwen-balanced,ctc-gemini",cost_efficiency:+0.503 latency_efficiency:-0.347

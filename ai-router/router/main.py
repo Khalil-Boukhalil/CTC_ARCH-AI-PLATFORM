@@ -121,6 +121,9 @@ def _decision_payload(decision) -> dict:
         "evidence_sample_size": decision.evidence_sample_size,
         "evidence_confidence": decision.evidence_confidence,
         "specialist_override": decision.specialist_override,
+        "router_version": decision.router_version,
+        "policy_version": decision.policy_version,
+        "score_margin": decision.score_margin,
     }
 
 

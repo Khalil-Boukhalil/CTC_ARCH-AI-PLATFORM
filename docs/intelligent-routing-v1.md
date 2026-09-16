@@ -2,6 +2,8 @@
 
 ## Status
 
+V1 is the default engine (`INTELLIGENT_ROUTING_VERSION=v1`). Router V2, an eight-component Complexity Engine with evidence-based vision eligibility and latency-parity dynamic weights, is available behind `INTELLIGENT_ROUTING_VERSION=v2`; see `docs/intelligent-routing-v2.md`. Nothing in this document changed for V2 and switching back to V1 is a restart of `ai-router` only.
+
 Implemented behind a disabled-by-default feature flag. The offline benchmark replay does **not** yet justify employee production activation: calibrated difficulty accuracy is 52%, with 33.3% Hard recall. See `benchmarks/analysis/outputs/intelligent_router_validation_report.md`.
 
 ## Request flow

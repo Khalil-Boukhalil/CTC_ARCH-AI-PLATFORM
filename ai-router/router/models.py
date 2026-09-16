@@ -57,3 +57,6 @@ class RoutingDecision:
     evidence_confidence: str = "none"
     specialist_override: str | None = None
     intelligent_routing: bool = False
+    router_version: str = "v1"
+    policy_version: str | None = None
+    score_margin: float | None = None

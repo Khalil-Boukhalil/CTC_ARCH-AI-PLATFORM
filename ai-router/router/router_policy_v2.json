@@ -1,0 +1,77 @@
+{
+  "policy_version": "ctc-arch-intelligent-router-v2",
+  "complexity": {
+    "engine": "v2",
+    "weights": {
+      "reasoning": 0.2,
+      "constraints": 0.15,
+      "context": 0.05,
+      "artifacts": 0.1,
+      "computation": 0.15,
+      "task_depth": 0.15,
+      "risk": 0.1,
+      "judgment": 0.1
+    },
+    "original_thresholds": {
+      "easy_max": 25.0,
+      "medium_max": 50.0,
+      "hard_max": 75.0
+    },
+    "active_thresholds": {
+      "easy_max": 10.61,
+      "medium_max": 15.35,
+      "hard_max": 20.1
+    },
+    "aggregation_exponent": 1.0,
+    "calibration": {
+      "method": "exhaustive threshold search maximising accuracy + 0.5*macro-F1 on the 50 canonical benchmark cases; weights fixed a priori (not tuned)",
+      "leave_one_out_accuracy": 0.58,
+      "five_fold_x10_accuracy": 0.56,
+      "full_fit_accuracy": 0.64,
+      "held_out_set": "benchmarks/validation/ctc_validation_v2.json"
+    }
+  },
+  "model_scoring": {
+    "quality_gate": 8.0,
+    "dynamic_weights": {
+      "quality_base": 0.35,
+      "quality_complexity": 0.15,
+      "reliability_base": 0.2,
+      "reliability_complexity": 0.0,
+      "suitability_base": 0.15,
+      "suitability_complexity": 0.1,
+      "cost_base": 0.15,
+      "cost_complexity": -0.1,
+      "latency_base": 0.15,
+      "latency_complexity": -0.15
+    },
+    "minimum_evidence": {
+      "category_difficulty": 3,
+      "category": 3,
+      "difficulty": 3,
+      "overall": 1
+    },
+    "eligibility": {
+      "pareto_dominance_enabled": false,
+      "pareto_dominance_note": "Evaluated on the 50-case simulation: never changes the primary model and promotes slower fallbacks; kept available but disabled.",
+      "vision_eligibility": "declared_or_evidenced",
+      "minimum_vision_evidence": 3,
+      "vision_eligibility_note": "A model is vision-eligible when declared vision-capable OR when the benchmark exercised it on real image inputs with >=3 quality-scored, fully successful observations."
+    },
+    "dynamic_weights_rationale": "V2 gives latency parity with cost at low complexity (0.15/0.15 instead of 0.20/0.10). Measured per-request costs are below one cent for every non-Opus model while average latency spans 1.7 s to 22.7 s; the V1 weights let a sub-cent cost advantage outweigh an eight-second latency penalty in the vision pool. Weights remain non-negative and sum to 1 for every complexity."
+  },
+  "specialist_experiments": {
+    "artifact_specialist": {
+      "enabled": false,
+      "model": "ctc-claude-opus",
+      "categories": [
+        "document_generation",
+        "artifact_editing",
+        "excel_data"
+      ],
+      "minimum_complexity": 70.0,
+      "score_boost": 0.25,
+      "label": "experimental"
+    }
+  }
+}

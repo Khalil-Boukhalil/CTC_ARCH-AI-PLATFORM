@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,14 @@ from .policy import RouterPolicy
 
 DEFAULT_EVIDENCE_PATH = Path(__file__).with_name("data") / "model_evidence_v1.json"
 METRICS = ("quality", "reliability", "suitability", "cost_efficiency", "latency_efficiency")
+WEIGHT_FOR_METRIC = {
+    "quality": "quality",
+    "reliability": "reliability",
+    "suitability": "suitability",
+    "cost_efficiency": "cost",
+    "latency_efficiency": "latency",
+}
+DOMINANCE_TOLERANCE = 0.05  # normalized 0-10 units; below this two metrics are "equal"
 
 
 def confidence_for_sample(sample_size: int) -> str:
@@ -46,6 +54,9 @@ class CandidateScore:
     confidence: str
     metrics: dict[str, float]
     specialist_override: str | None = None
+    score_breakdown: dict[str, float] = field(default_factory=dict)
+    dominated_by: str | None = None
+    eligibility_source: str = "declared"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -58,6 +69,9 @@ class CandidateScore:
             "confidence": self.confidence,
             "metrics": self.metrics,
             "specialist_override": self.specialist_override,
+            "score_breakdown": self.score_breakdown,
+            "dominated_by": self.dominated_by,
+            "eligibility_source": self.eligibility_source,
         }
 
 
@@ -95,11 +109,38 @@ class BenchmarkEvidenceStore:
             if (model,) not in self.index["overall"]:
                 raise ValueError(f"missing overall evidence for {model}")
 
-    def eligible_models(self, modality: Modality) -> tuple[str, ...]:
-        capability = "vision" if modality == Modality.IMAGE_ANALYSIS else "text"
-        return tuple(
-            model for model in self.models if capability in self.capabilities[model]
-        )
+    def vision_evidenced(self, model: str, minimum_observations: int) -> bool:
+        """True when the benchmark actually exercised the model on vision inputs.
+
+        The declared capability list is a conservative offline fallback; the
+        benchmark runner attaches real images and records success per case, so a
+        model with enough successful, quality-scored vision observations has
+        demonstrated the capability empirically.
+        """
+        row = self.index["category"].get(("vision", model))
+        if not row:
+            return False
+        scored = int(row.get("quality_scored_n") or 0)
+        attempted = int(row.get("attempted") or 0)
+        successful = int(row.get("successful") or 0)
+        return scored >= minimum_observations and attempted > 0 and successful == attempted
+
+    def eligible_models(
+        self, modality: Modality, policy: RouterPolicy | None = None
+    ) -> tuple[tuple[str, str], ...]:
+        """Return (model, eligibility_source) pairs for the modality."""
+        if modality != Modality.IMAGE_ANALYSIS:
+            return tuple(
+                (model, "declared") for model in self.models if "text" in self.capabilities[model]
+            )
+        eligible: list[tuple[str, str]] = []
+        evidenced_mode = policy is not None and policy.vision_eligibility == "declared_or_evidenced"
+        for model in self.models:
+            if "vision" in self.capabilities[model]:
+                eligible.append((model, "declared"))
+            elif evidenced_mode and self.vision_evidenced(model, policy.minimum_vision_evidence):
+                eligible.append((model, "evidenced"))
+        return tuple(eligible)
 
     def evidence_for(
         self,
@@ -134,6 +175,13 @@ class BenchmarkEvidenceStore:
         return None
 
 
+def dominates(better: dict[str, float], other: dict[str, float]) -> bool:
+    """Strict Pareto dominance on the five normalized metrics (with tolerance)."""
+    no_worse = all(better[m] >= other[m] - DOMINANCE_TOLERANCE for m in METRICS)
+    strictly_better = any(better[m] > other[m] + DOMINANCE_TOLERANCE for m in METRICS)
+    return no_worse and strictly_better
+
+
 class DynamicModelScorer:
     def __init__(self, policy: RouterPolicy, evidence: BenchmarkEvidenceStore):
         self.policy = policy
@@ -151,7 +199,7 @@ class DynamicModelScorer:
         weights = self.policy.dynamic_weights.at(complexity_score)
         candidates: list[CandidateScore] = []
         experiment = self.policy.specialist_experiment
-        for model in self.evidence.eligible_models(modality):
+        for model, source in self.evidence.eligible_models(modality, self.policy):
             evidence = self.evidence.evidence_for(
                 model=model,
                 category=category,
@@ -160,7 +208,8 @@ class DynamicModelScorer:
             )
             if evidence is None:
                 candidates.append(CandidateScore(
-                    model, None, False, "missing_benchmark_evidence", None, 0, "none", {}
+                    model, None, False, "missing_benchmark_evidence", None, 0, "none", {},
+                    eligibility_source=source,
                 ))
                 continue
             quality = evidence.metrics["quality"]
@@ -169,16 +218,14 @@ class DynamicModelScorer:
                     model, None, False,
                     f"quality_gate:{quality:.4f}<{self.policy.quality_gate:.4f}",
                     evidence.basis, evidence.sample_size, evidence.confidence,
-                    evidence.metrics,
+                    evidence.metrics, eligibility_source=source,
                 ))
                 continue
-            score = (
-                weights["quality"] * quality
-                + weights["reliability"] * evidence.metrics["reliability"]
-                + weights["suitability"] * evidence.metrics["suitability"]
-                + weights["cost"] * evidence.metrics["cost_efficiency"]
-                + weights["latency"] * evidence.metrics["latency_efficiency"]
-            )
+            breakdown = {
+                metric: round(weights[WEIGHT_FOR_METRIC[metric]] * evidence.metrics[metric], 4)
+                for metric in METRICS
+            }
+            score = sum(breakdown.values())
             override = None
             if (
                 (specialist_enabled or experiment["enabled"])
@@ -198,10 +245,49 @@ class DynamicModelScorer:
                 confidence=evidence.confidence,
                 metrics=evidence.metrics,
                 specialist_override=override,
+                score_breakdown=breakdown,
+                eligibility_source=source,
             ))
+        if self.policy.dominance_enabled:
+            candidates = self._apply_dominance(candidates)
         candidates.sort(key=lambda item: (
             not item.eligible,
+            item.dominated_by is not None,
             -(item.score if item.score is not None else -math.inf),
             item.model,
         ))
         return candidates, weights
+
+    @staticmethod
+    def _apply_dominance(candidates: list[CandidateScore]) -> list[CandidateScore]:
+        """Demote Pareto-dominated candidates below every non-dominated one.
+
+        A dominated model is never *better* on any evidence metric than the model
+        that dominates it, so it cannot be the primary choice; it stays eligible
+        as a fallback and its status is visible in routing metadata.
+        """
+        eligible = [item for item in candidates if item.eligible]
+        result: list[CandidateScore] = []
+        for item in candidates:
+            if not item.eligible:
+                result.append(item)
+                continue
+            dominator = next(
+                (
+                    other.model for other in sorted(eligible, key=lambda c: -(c.score or 0))
+                    if other.model != item.model and dominates(other.metrics, item.metrics)
+                ),
+                None,
+            )
+            if dominator is None:
+                result.append(item)
+            else:
+                result.append(CandidateScore(
+                    model=item.model, score=item.score, eligible=True,
+                    rejection_reason=None, evidence_basis=item.evidence_basis,
+                    evidence_sample_size=item.evidence_sample_size, confidence=item.confidence,
+                    metrics=item.metrics, specialist_override=item.specialist_override,
+                    score_breakdown=item.score_breakdown, dominated_by=dominator,
+                    eligibility_source=item.eligibility_source,
+                ))
+        return result

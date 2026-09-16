@@ -236,6 +236,7 @@ services:
       LONG_PROMPT_WORDS: 100
       UPSTREAM_RESPONSE_TIMEOUT_SECONDS: 300
       INTELLIGENT_ROUTING_ENABLED: ${INTELLIGENT_ROUTING_ENABLED:-false}
+      INTELLIGENT_ROUTING_VERSION: ${INTELLIGENT_ROUTING_VERSION:-v1}
       ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED: ${ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED:-false}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
