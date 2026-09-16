@@ -1,0 +1,156 @@
+diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/middleware.py
+--- a/backend/open_webui/utils/middleware.py
++++ b/backend/open_webui/utils/middleware.py
+@@ -3574,6 +3574,10 @@ async def non_streaming_chat_response_handler(response, ctx):
+     if response_data is None:
+         return response
+ 
++    actual_model = response_data.get('model')
++    if not isinstance(actual_model, str) or not actual_model:
++        actual_model = None
++
+     chat_id = metadata.get('chat_id') or ''
+     save_to_chat = is_saved_chat_id(chat_id)
+ 
+@@ -3673,6 +3677,7 @@ async def non_streaming_chat_response_handler(response, ctx):
+                                 'done': True,
+                                 'output': response_output,
+                                 'title': title,
++                                **({'actual_model': actual_model} if actual_model else {}),
+                             },
+                         }
+                     )
+@@ -3689,6 +3694,7 @@ async def non_streaming_chat_response_handler(response, ctx):
+                                 'done': True,
+                                 'role': 'assistant',
+                                 'output': response_output,
++                                **({'actualModel': actual_model} if actual_model else {}),
+                                 **({'usage': usage} if usage else {}),
+                             },
+                         )
+@@ -4090,6 +4096,7 @@ async def streaming_chat_response_handler(response, ctx):
+             usage = None
+             prior_output = []
+             last_response_id = None
++            actual_model = None
+ 
+             def full_output():
+                 return prior_output + output if prior_output else output
+@@ -4173,6 +4180,7 @@ async def streaming_chat_response_handler(response, ctx):
+                     nonlocal output
+                     nonlocal prior_output
+                     nonlocal last_response_id
++                    nonlocal actual_model
+ 
+                     response_tool_calls = []
+ 
+@@ -4255,6 +4263,18 @@ async def streaming_chat_response_handler(response, ctx):
+ 
+                         try:
+                             data = JSONCodec.loads(data)
++                            response_model = data.get('model') if isinstance(data, dict) else None
++                            if (
++                                isinstance(response_model, str)
++                                and response_model
++                                and response_model != actual_model
++                            ):
++                                actual_model = response_model
++                                await event_emitter(
++                                    {
++                                        'type': 'chat:completion',
++                                        'data': {'actual_model': actual_model},
++                                    }
++                                )
+ 
+                             if filter_functions:
+                                 data, _ = await process_filter_functions(
+@@ -5507,6 +5527,7 @@ async def streaming_chat_response_handler(response, ctx):
+                     'done': True,
+                     'output': output,
+                     'title': title,
++                    **({'actual_model': actual_model} if actual_model else {}),
+                     **({'usage': usage} if usage else {}),
+                 }
+ 
+@@ -5520,6 +5541,7 @@ async def streaming_chat_response_handler(response, ctx):
+                             {
+                                 'done': True,
+                                 'output': output,
++                                **({'actualModel': actual_model} if actual_model else {}),
+                                 **({'usage': usage} if usage else {}),
+                             },
+                         )
+@@ -5528,13 +5550,23 @@ async def streaming_chat_response_handler(response, ctx):
+                         await Chats.upsert_message_to_chat_by_id_and_message_id(
+                             metadata['chat_id'],
+                             metadata['message_id'],
+-                            {'done': True, 'usage': usage},
++                            {
++                                'done': True,
++                                'usage': usage,
++                                **({'actualModel': actual_model} if actual_model else {}),
++                            },
+                         )
+                     else:
+                         await Chats.upsert_message_to_chat_by_id_and_message_id(
+                             metadata['chat_id'],
+                             metadata['message_id'],
+-                            {'done': True},
++                            {
++                                'done': True,
++                                **({'actualModel': actual_model} if actual_model else {}),
++                            },
+                         )
+ 
+                 await publish_chat_finished_event(request, user, metadata, title, ''.join(content_parts), output)
+diff --git a/src/lib/components/chat/Chat.svelte b/src/lib/components/chat/Chat.svelte
+--- a/src/lib/components/chat/Chat.svelte
++++ b/src/lib/components/chat/Chat.svelte
+@@ -2375,7 +2375,22 @@
+ 	};
+ 
+ 	const chatCompletionEventHandler = async (data, message, chatId) => {
+-		const { id, done, choices, content, output, sources, selected_model_id, error, usage } = data;
++		const {
++			id,
++			done,
++			choices,
++			content,
++			output,
++			sources,
++			selected_model_id,
++			actual_model,
++			model: response_model,
++			error,
++			usage
++		} = data;
++
++		if (actual_model || response_model) {
++			message.actualModel = actual_model ?? response_model;
++		}
+ 
+ 		// Store raw OR-aligned output items from backend
+ 		if (output) {
+diff --git a/src/lib/components/chat/Messages/ResponseMessage.svelte b/src/lib/components/chat/Messages/ResponseMessage.svelte
+--- a/src/lib/components/chat/Messages/ResponseMessage.svelte
++++ b/src/lib/components/chat/Messages/ResponseMessage.svelte
+@@ -69,6 +69,7 @@
+ 		id: string;
+ 		model: string;
+ 		content: string;
++		actualModel?: string;
+ 		output?: OutputItem[];
+ 		files?: { type: string; url: string }[];
+ 		timestamp: number;
+@@ -1574,6 +1575,12 @@
+ 					</div>
+ 
++					{#if message.actualModel && !message.error}
++						<div class="ctc-model-used" data-testid="ctc-model-used">
++							Model used: {message.actualModel}
++						</div>
++					{/if}
++
+ 					{#if message.done && showRateComment}
+ 						<RateComment
+ 							bind:message

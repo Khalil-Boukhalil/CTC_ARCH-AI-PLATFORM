@@ -1,7 +1,21 @@
+from __future__ import annotations
+
+from pathlib import PurePath
+from typing import Any
+
 from .classifier import classify
+from .complexity import ComplexityEngine, ComplexityInput
 from .config import Settings
-from .models import RoutingDecision, TaskCategory
+from .model_scoring import DEFAULT_EVIDENCE_PATH, BenchmarkEvidenceStore, DynamicModelScorer
+from .models import Modality, RoutingDecision, TaskCategory
+from .modality import classify_modality
+from .policy import DEFAULT_POLICY_PATH, RouterPolicy
 from .rules import DETAIL_SIGNALS
+from .task_classifier import classify_task
+
+
+class ImageGenerationRequiresImageEndpoint(ValueError):
+    pass
 
 
 def extract_latest_user_prompt(messages: list[dict]) -> str:
@@ -15,21 +29,98 @@ def extract_latest_user_prompt(messages: list[dict]) -> str:
             return " ".join(
                 part.get("text", "")
                 for part in content
-                if isinstance(part, dict) and part.get("type") == "text"
+                if isinstance(part, dict) and part.get("type") in {"text", "input_text"}
             )
     return ""
+
+
+def extract_context_text(messages: list[dict]) -> str:
+    texts: list[str] = []
+    for message in messages[:-1]:
+        content = message.get("content", "")
+        if isinstance(content, str):
+            texts.append(content)
+        elif isinstance(content, list):
+            texts.extend(
+                str(part.get("text", ""))
+                for part in content
+                if isinstance(part, dict) and part.get("type") in {"text", "input_text"}
+            )
+    return "\n".join(texts)
+
+
+def request_has_image(messages: list[dict]) -> bool:
+    return any(
+        isinstance(part, dict)
+        and part.get("type") in {"image_url", "input_image", "image"}
+        for message in messages
+        if isinstance(message.get("content"), list)
+        for part in message["content"]
+    )
+
+
+def extract_file_metadata(payload: dict[str, Any]) -> tuple[tuple[str, ...], int]:
+    names: list[str] = []
+    total_bytes = 0
+    for key in ("files", "attachments"):
+        values = payload.get(key, [])
+        if not isinstance(values, list):
+            continue
+        for item in values:
+            if isinstance(item, str):
+                names.append(PurePath(item).name)
+            elif isinstance(item, dict):
+                name = item.get("name") or item.get("filename") or item.get("path")
+                if isinstance(name, str):
+                    names.append(PurePath(name).name)
+                size = item.get("size") or item.get("bytes")
+                if isinstance(size, (int, float)) and size > 0:
+                    total_bytes += int(size)
+    return tuple(names), total_bytes
 
 
 class RoutingService:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.policy = RouterPolicy.load(settings.router_policy_path or DEFAULT_POLICY_PATH)
+        self.complexity_engine = ComplexityEngine(self.policy)
+        self.evidence = BenchmarkEvidenceStore.load(
+            settings.router_evidence_path or DEFAULT_EVIDENCE_PATH
+        )
+        self.model_scorer = DynamicModelScorer(self.policy, self.evidence)
 
-    def decide(self, prompt: str) -> RoutingDecision:
+    def decide(
+        self,
+        prompt: str,
+        *,
+        messages: list[dict] | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> RoutingDecision:
+        if not self.settings.intelligent_routing_enabled:
+            return self._legacy_decide(prompt)
+        return self._intelligent_decide(
+            prompt,
+            messages=messages or [{"role": "user", "content": prompt}],
+            payload=payload or {},
+        )
+
+    def preview(
+        self,
+        prompt: str,
+        *,
+        messages: list[dict] | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> RoutingDecision:
+        return self._intelligent_decide(
+            prompt,
+            messages=messages or [{"role": "user", "content": prompt}],
+            payload=payload or {},
+        )
+
+    def _legacy_decide(self, prompt: str) -> RoutingDecision:
         classification = classify(prompt)
         route = self.settings.category_routes[classification.category]
         reasons = [classification.reason]
-
-        # Length is a simple secondary heuristic for otherwise light tasks.
         if (
             classification.category in (TaskCategory.GENERAL, TaskCategory.WRITING)
             and classification.word_count >= self.settings.long_prompt_words
@@ -45,7 +136,6 @@ class RoutingService:
         ):
             route = "strong"
             reasons.append("detailed writing requested")
-
         selected_model = self.settings.resolve_model(route)
         fallback_model = (
             self.settings.strong_model
@@ -59,3 +149,71 @@ class RoutingService:
             reason="; ".join(reasons),
         )
 
+    def _intelligent_decide(
+        self,
+        prompt: str,
+        *,
+        messages: list[dict],
+        payload: dict[str, Any],
+    ) -> RoutingDecision:
+        modality = (
+            Modality.IMAGE_ANALYSIS
+            if request_has_image(messages)
+            else classify_modality(prompt).modality
+        )
+        if modality == Modality.IMAGE_GENERATION:
+            raise ImageGenerationRequiresImageEndpoint(
+                "image generation must use /v1/images/generations"
+            )
+        input_files, file_bytes = extract_file_metadata(payload)
+        task = classify_task(prompt, modality=modality, input_files=input_files)
+        complexity = self.complexity_engine.score(ComplexityInput(
+            prompt=prompt,
+            context_text=extract_context_text(messages),
+            input_files=input_files,
+            approximate_file_bytes=file_bytes,
+        ))
+        candidates, dynamic_weights = self.model_scorer.rank(
+            category=task.category.value,
+            difficulty=complexity.difficulty,
+            complexity_score=complexity.final_score,
+            modality=modality,
+            specialist_enabled=self.settings.artifact_specialist_experiment_enabled,
+        )
+        eligible = [candidate for candidate in candidates if candidate.eligible]
+        if len(eligible) < 2:
+            legacy = self._legacy_decide(prompt)
+            return RoutingDecision(
+                category=task.category,
+                selected_model=legacy.selected_model,
+                fallback_model=legacy.fallback_model,
+                reason="intelligent routing had fewer than two eligible models; "
+                "used legacy availability path",
+                modality=modality,
+                category_confidence=task.confidence,
+                complexity=complexity.as_dict(),
+                dynamic_weights=dynamic_weights,
+                candidates=tuple(candidate.as_dict() for candidate in candidates),
+                intelligent_routing=True,
+            )
+        primary, fallback = eligible[:2]
+        return RoutingDecision(
+            category=task.category,
+            selected_model=primary.model,
+            fallback_model=fallback.model,
+            reason=(
+                f"highest dynamic benchmark score {primary.score:.4f}; "
+                f"{primary.evidence_basis} evidence n={primary.evidence_sample_size}; "
+                f"quality gate={self.policy.quality_gate:.1f}"
+            ),
+            modality=modality,
+            category_confidence=task.confidence,
+            complexity=complexity.as_dict(),
+            dynamic_weights=dynamic_weights,
+            candidates=tuple(candidate.as_dict() for candidate in candidates),
+            evidence_basis=primary.evidence_basis,
+            evidence_sample_size=primary.evidence_sample_size,
+            evidence_confidence=primary.confidence,
+            specialist_override=primary.specialist_override,
+            intelligent_routing=True,
+        )

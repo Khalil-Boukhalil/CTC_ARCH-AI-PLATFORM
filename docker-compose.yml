@@ -59,6 +59,17 @@ services:
       OPENAI_API_BASE_URLS: http://ai-router:8000/v1
       OPENAI_API_KEYS: ${LITELLM_MASTER_KEY}
       ENABLE_OLLAMA_API: "false"
+      ENABLE_IMAGE_GENERATION: "true"
+      ENABLE_IMAGE_PROMPT_GENERATION: "false"
+      IMAGE_GENERATION_ENGINE: openai
+      IMAGE_GENERATION_MODEL: gpt-image-1.5
+      IMAGE_SIZE: auto
+      IMAGES_OPENAI_API_BASE_URL: http://ai-router:8000/v1
+      IMAGES_OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      ENABLE_FORWARD_USER_INFO_HEADERS: "true"
+      CTC_AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      CTC_AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
+      CTC_AUTO_MODEL_ID: ctc-arch-auto
       ENABLE_SIGNUP: "false"
       ENABLE_FOLLOW_UP_GENERATION: "false"
       HF_HUB_OFFLINE: "1"
@@ -188,6 +199,8 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     command:
@@ -215,9 +228,15 @@ services:
     environment:
       LITELLM_BASE_URL: http://litellm:4000/v1
       PUBLIC_MODEL_NAME: ctc-arch-auto
-      SMALL_MODEL: ctc-qwen-small
-      STRONG_MODEL: ctc-qwen-strong
+      SMALL_MODEL: ctc-openai
+      STRONG_MODEL: ctc-openai
+      IMAGE_MODEL: ctc-openai-image
+      IMAGE_PROVIDER: openai
+      ROUTER_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
       LONG_PROMPT_WORDS: 100
+      UPSTREAM_RESPONSE_TIMEOUT_SECONDS: 300
+      INTELLIGENT_ROUTING_ENABLED: ${INTELLIGENT_ROUTING_ENABLED:-false}
+      ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED: ${ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED:-false}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s

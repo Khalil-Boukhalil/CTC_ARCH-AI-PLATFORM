@@ -1,0 +1,6 @@
+SYNTHETIC CHANGE REQUEST CR-014
+Requested change: replace 120 m2 of standard porcelain tile with premium porcelain tile.
+Standard tile installed rate: USD 32/m2.
+Premium tile installed rate: USD 47/m2.
+Removal or rework: none; material has not been installed.
+Requested programme extension: 2 working days.

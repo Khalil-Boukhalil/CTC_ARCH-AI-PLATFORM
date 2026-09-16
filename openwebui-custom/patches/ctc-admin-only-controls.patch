@@ -1,0 +1,71 @@
+diff --git a/src/lib/components/chat/ChatControls.svelte b/src/lib/components/chat/ChatControls.svelte
+index 8344e51..2abee2e 100644
+--- a/src/lib/components/chat/ChatControls.svelte
++++ b/src/lib/components/chat/ChatControls.svelte
+@@ -71,7 +71,9 @@
+ 
+ 	$: hasMessages = history?.messages && Object.keys(history.messages).length > 0;
+ 
+-	$: showControlsTab = $user?.role === 'admin' || ($user?.permissions?.chat?.controls ?? true);
++	// CTC-ARCH: administrator-only (see Navbar.svelte). When no tab is available the
++	// existing guard below closes the panel, so employees never see an empty pane.
++	$: showControlsTab = $user?.role === 'admin';
+ 	$: showFilesTab =
+ 		($selectedTerminalId &&
+ 			(($terminalServers ?? []).some((t) => t.id && t.id === $selectedTerminalId) ||
+diff --git a/src/lib/components/chat/Controls/Controls.svelte b/src/lib/components/chat/Controls/Controls.svelte
+index d45f8e4..8bd9c0d 100644
+--- a/src/lib/components/chat/Controls/Controls.svelte
++++ b/src/lib/components/chat/Controls/Controls.svelte
+@@ -53,7 +53,8 @@
+ 		</div>
+ 	{/if}
+ 
+-	{#if $user?.role === 'admin' || ($user?.permissions.chat?.controls ?? true)}
++	<!-- CTC-ARCH: administrator-only (see Navbar.svelte). -->
++	{#if $user?.role === 'admin'}
+ 		<div class="space-y-1 dark:text-gray-200 text-sm py-0.5 px-0.5">
+ 			{#if chatFiles.length > 0}
+ 				<Collapsible
+diff --git a/src/lib/components/chat/Navbar.svelte b/src/lib/components/chat/Navbar.svelte
+index 2e14be8..2f2a5c1 100644
+--- a/src/lib/components/chat/Navbar.svelte
++++ b/src/lib/components/chat/Navbar.svelte
+@@ -230,7 +230,11 @@
+ 						</Tooltip>
+ 					{/if}
+ 
+-					{#if $user?.role === 'admin' || ($user?.permissions.chat?.controls ?? true)}
++					<!-- CTC-ARCH: the Controls panel exposes advanced LLM parameters, so it is
++					     administrator-only. Upstream also honours the `chat.controls` group
++					     permission here; CTC-ARCH gates on role alone so the panel cannot be
++					     re-exposed to employees by configuration drift. -->
++					{#if $user?.role === 'admin'}
+ 						<Tooltip content={$i18n.t('Controls')}>
+ 							<button
+ 								class="flex size-6 cursor-pointer items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-50/40 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800/40 dark:hover:text-gray-200"
+diff --git a/src/lib/components/chat/Settings/General.svelte b/src/lib/components/chat/Settings/General.svelte
+index bdfdec1..fa7647f 100644
+--- a/src/lib/components/chat/Settings/General.svelte
++++ b/src/lib/components/chat/Settings/General.svelte
+@@ -252,7 +252,9 @@
+ 			{/if}
+ 		</UserSettingSection>
+ 
+-		{#if $user?.role === 'admin' || (($user?.permissions.chat?.controls ?? true) && ($user?.permissions.chat?.system_prompt ?? true))}
++		<!-- CTC-ARCH: reachable copy of the same advanced settings, kept consistent
++		     with the administrator-only Controls policy. -->
++		{#if $user?.role === 'admin'}
+ 			<UserSettingSection title={$i18n.t('System Prompt')}>
+ 				<UserSettingField description={$i18n.t('Set the default system prompt for new chats.')}>
+ 					<Textarea
+@@ -265,7 +267,8 @@
+ 			</UserSettingSection>
+ 		{/if}
+ 
+-		{#if $user?.role === 'admin' || (($user?.permissions.chat?.controls ?? true) && ($user?.permissions.chat?.params ?? true))}
++		<!-- CTC-ARCH: administrator-only, as above. -->
++		{#if $user?.role === 'admin'}
+ 			<UserSettingSection title={$i18n.t('Advanced Parameters')}>
+ 				<UserSettingRow description={$i18n.t('Show or hide custom generation parameters.')}>
+ 					<span slot="label">{$i18n.t('Model parameters')}</span>

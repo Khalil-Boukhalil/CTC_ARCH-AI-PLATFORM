@@ -122,9 +122,7 @@ def get_model_usage_rows():
             COALESCE(SUM(total_tokens), 0) AS total_tokens,
             COALESCE(SUM(spend), 0) AS cost
         FROM "LiteLLM_SpendLogs"
-        WHERE NULLIF(metadata->>'user_api_key_user_id', '') IS NOT NULL
-          AND metadata->>'user_api_key_user_id' <> 'default_user_id'
-          AND status = 'success'
+        WHERE status = 'success'
         GROUP BY
             metadata->>'user_api_key_user_id',
             COALESCE(NULLIF(model_group, ''), NULLIF(model, ''), 'unknown-model'),

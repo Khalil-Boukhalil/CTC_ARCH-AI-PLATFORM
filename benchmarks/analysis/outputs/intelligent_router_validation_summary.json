@@ -1,0 +1,85 @@
+{
+  "original_accuracy": 0.46,
+  "active_accuracy": 0.52,
+  "category_accuracy": 0.98,
+  "original_confusion_matrix": {
+    "easy": {
+      "easy": 9,
+      "medium": 2,
+      "hard": 0,
+      "critical": 0
+    },
+    "medium": {
+      "easy": 5,
+      "medium": 13,
+      "hard": 1,
+      "critical": 0
+    },
+    "hard": {
+      "easy": 3,
+      "medium": 8,
+      "hard": 1,
+      "critical": 0
+    },
+    "critical": {
+      "easy": 0,
+      "medium": 7,
+      "hard": 1,
+      "critical": 0
+    }
+  },
+  "active_confusion_matrix": {
+    "easy": {
+      "easy": 9,
+      "medium": 1,
+      "hard": 1,
+      "critical": 0
+    },
+    "medium": {
+      "easy": 3,
+      "medium": 7,
+      "hard": 5,
+      "critical": 4
+    },
+    "hard": {
+      "easy": 3,
+      "medium": 3,
+      "hard": 4,
+      "critical": 2
+    },
+    "critical": {
+      "easy": 0,
+      "medium": 2,
+      "hard": 0,
+      "critical": 6
+    }
+  },
+  "per_class_recall": {
+    "easy": 0.8181818181818182,
+    "medium": 0.3684210526315789,
+    "hard": 0.3333333333333333,
+    "critical": 0.75
+  },
+  "major_misclassifications": [
+    "GEN-03",
+    "WRI-04",
+    "WRI-05",
+    "QS-03",
+    "ARC-04",
+    "DOC-01",
+    "DOC-03",
+    "XLS-03",
+    "VIS-05",
+    "COD-04"
+  ],
+  "model_distribution": {
+    "ctc-openai": 39,
+    "ctc-openai-sol": 6,
+    "ctc-qwen-balanced": 5
+  },
+  "family_distribution": {
+    "Luna": 39,
+    "Sol": 6,
+    "Qwen": 5
+  }
+}

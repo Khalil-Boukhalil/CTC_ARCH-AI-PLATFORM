@@ -28,6 +28,14 @@ def _new_model(model):
     }
 
 
+def _new_provider(provider):
+    return {
+        "provider": provider,
+        "models": set(),
+        **_empty_metrics(),
+    }
+
+
 def _serialize_model(model):
     result = deepcopy(model)
     result["model_identifiers"] = sorted(result["model_identifiers"])
@@ -36,8 +44,21 @@ def _serialize_model(model):
     return result
 
 
+def _serialize_provider(provider):
+    result = deepcopy(provider)
+    result["models"] = sorted(result["models"])
+    result["cost"] = float(result["cost"])
+    return result
+
+
 def build_model_usage(users, usage_rows):
-    """Join successful LiteLLM model aggregates to current Open WebUI users."""
+    """Build gateway-wide model/provider totals plus current-employee detail.
+
+    Gateway totals include every successful LiteLLM spend row, including
+    benchmark/system traffic without a current Open WebUI user. Employee totals
+    remain limited to current users so unattributed traffic is never assigned to
+    a person.
+    """
 
     user_results = {
         user["id"]: {
@@ -51,6 +72,7 @@ def build_model_usage(users, usage_rows):
         for user in users
     }
     overall_models = {}
+    overall_providers = {}
 
     for row in usage_rows:
         # The SQL query already filters failures. This defensive check keeps the
@@ -58,22 +80,34 @@ def build_model_usage(users, usage_rows):
         if row.get("status") not in (None, "success"):
             continue
 
+        model_name = row.get("model") or "unknown-model"
+        overall_model = overall_models.setdefault(model_name, _new_model(model_name))
+        provider_name = row.get("provider") or "unattributed"
+        overall_provider = overall_providers.setdefault(
+            provider_name, _new_provider(provider_name)
+        )
+
+        _add_metrics(overall_model, row)
+        if row.get("model_identifier"):
+            overall_model["model_identifiers"].add(row["model_identifier"])
+        if row.get("provider"):
+            overall_model["providers"].add(row["provider"])
+
+        _add_metrics(overall_provider, row)
+        overall_provider["models"].add(model_name)
+
         user = user_results.get(row.get("user_id"))
         if user is None:
-            # Do not expose removed, synthetic, or otherwise unmatched identities
-            # as current employees in the company dashboard.
+            # Preserve gateway spend without attributing benchmark, system, deleted,
+            # or otherwise unmatched usage to a current employee.
             continue
 
-        model_name = row.get("model") or "unknown-model"
         user_model = user["models"].setdefault(model_name, _new_model(model_name))
-        overall_model = overall_models.setdefault(model_name, _new_model(model_name))
-
-        for model in (user_model, overall_model):
-            _add_metrics(model, row)
-            if row.get("model_identifier"):
-                model["model_identifiers"].add(row["model_identifier"])
-            if row.get("provider"):
-                model["providers"].add(row["provider"])
+        _add_metrics(user_model, row)
+        if row.get("model_identifier"):
+            user_model["model_identifiers"].add(row["model_identifier"])
+        if row.get("provider"):
+            user_model["providers"].add(row["provider"])
 
         _add_metrics(user, row)
 
@@ -86,6 +120,11 @@ def build_model_usage(users, usage_rows):
             if total_requests
             else 0.0
         )
+
+    providers = [
+        _serialize_provider(provider) for provider in overall_providers.values()
+    ]
+    providers.sort(key=lambda item: (-item["requests"], item["provider"]))
 
     serialized_users = []
     for user in user_results.values():
@@ -110,4 +149,9 @@ def build_model_usage(users, usage_rows):
     totals["users"] = len(serialized_users)
     totals["models"] = len(models)
 
-    return {"models": models, "users": serialized_users, "totals": totals}
+    return {
+        "models": models,
+        "providers": providers,
+        "users": serialized_users,
+        "totals": totals,
+    }

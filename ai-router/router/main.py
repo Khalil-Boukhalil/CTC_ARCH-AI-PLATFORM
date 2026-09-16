@@ -1,15 +1,24 @@
 import logging
+import json
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .config import Settings
-from .decision_logging import log_decision
+from .decision_logging import log_decision, log_image_request
 from .executor import LiteLLMExecutor, UpstreamModelsFailed
-from .service import RoutingService, extract_latest_user_prompt
+from .modality import classify_modality
+from .response_metadata import add_model_metadata, add_model_metadata_to_sse
+from .service import (
+    ImageGenerationRequiresImageEndpoint,
+    RoutingService,
+    extract_latest_user_prompt,
+)
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -52,6 +61,178 @@ app.add_api_route("/models", model_list, methods=["GET"])
 app.add_api_route("/v1/models", model_list, methods=["GET"])
 
 
+def is_internal_request_authorized(request: Request) -> bool:
+    expected = request.app.state.settings.router_internal_api_key
+    authorization = request.headers.get("authorization", "")
+    scheme, separator, supplied = authorization.partition(" ")
+    return bool(
+        expected
+        and separator
+        and scheme.lower() == "bearer"
+        and secrets.compare_digest(supplied, expected)
+    )
+
+
+async def modality(request: Request) -> Response:
+    if not is_internal_request_authorized(request):
+        return JSONResponse(
+            status_code=401,
+            content={"error": {"message": "Unauthorized", "type": "authentication_error"}},
+        )
+    try:
+        payload = await request.json()
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"message": "Request body must be valid JSON"}},
+        )
+
+    prompt = payload.get("prompt") if isinstance(payload, dict) else None
+    if not isinstance(prompt, str):
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"message": "prompt must be a string"}},
+        )
+    classification = classify_modality(prompt)
+    return JSONResponse(
+        content={
+            "modality": classification.modality.value,
+            "reason": classification.reason,
+        }
+    )
+
+
+app.add_api_route("/modality", modality, methods=["POST"])
+app.add_api_route("/v1/modality", modality, methods=["POST"])
+
+
+def _decision_payload(decision) -> dict:
+    return {
+        "modality": decision.modality.value,
+        "category": decision.category.value,
+        "category_confidence": decision.category_confidence,
+        "complexity": decision.complexity,
+        "dynamic_weights": decision.dynamic_weights,
+        "candidates": list(decision.candidates),
+        "selected_model": decision.selected_model,
+        "fallback_model": decision.fallback_model,
+        "reason": decision.reason,
+        "evidence_basis": decision.evidence_basis,
+        "evidence_sample_size": decision.evidence_sample_size,
+        "evidence_confidence": decision.evidence_confidence,
+        "specialist_override": decision.specialist_override,
+    }
+
+
+async def routing_preview(request: Request) -> Response:
+    """Internal, metadata-only decision inspection; it never calls a model."""
+    if not is_internal_request_authorized(request):
+        return JSONResponse(
+            status_code=401,
+            content={"error": {"message": "Unauthorized", "type": "authentication_error"}},
+        )
+    try:
+        payload = await request.json()
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": {"message": "Invalid JSON"}})
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        prompt = payload.get("prompt")
+        if not isinstance(prompt, str):
+            return JSONResponse(
+                status_code=400,
+                content={"error": {"message": "prompt or messages is required"}},
+            )
+        messages = [{"role": "user", "content": prompt}]
+    prompt = extract_latest_user_prompt(messages)
+    try:
+        decision = request.app.state.routing_service.preview(
+            prompt, messages=messages, payload=payload
+        )
+    except ImageGenerationRequiresImageEndpoint as error:
+        return JSONResponse(status_code=400, content={"error": {"message": str(error)}})
+    return JSONResponse(content=_decision_payload(decision))
+
+
+app.add_api_route("/routing/preview", routing_preview, methods=["POST"])
+app.add_api_route("/v1/routing/preview", routing_preview, methods=["POST"])
+
+
+async def image_generations(request: Request) -> Response:
+    started = time.perf_counter()
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    if not is_internal_request_authorized(request):
+        return JSONResponse(
+            status_code=401,
+            content={"error": {"message": "Unauthorized", "type": "authentication_error"}},
+        )
+    try:
+        payload = await request.json()
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"message": "Request body must be valid JSON"}},
+        )
+    prompt = payload.get("prompt") if isinstance(payload, dict) else None
+    if not isinstance(prompt, str) or not prompt.strip():
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"message": "prompt must be a non-empty string"}},
+        )
+
+    settings = request.app.state.settings
+    try:
+        result = await request.app.state.executor.execute_image(
+            payload=payload,
+            incoming_headers=dict(request.headers),
+        )
+    except (httpx.TimeoutException, httpx.RequestError) as error:
+        # Network failures are normalized; provider HTTP errors are returned below.
+        log_image_request(
+            request_id=request_id,
+            user_id=request.headers.get("x-openwebui-user-id"),
+            model=settings.image_model,
+            provider=settings.image_provider,
+            success=False,
+            status_code=502,
+            latency_ms=(time.perf_counter() - started) * 1000,
+            prompt_characters=len(prompt),
+            error=type(error).__name__,
+        )
+        return JSONResponse(
+            status_code=502,
+            content={"error": {"message": "Image provider unavailable", "type": "upstream_error"}},
+        )
+
+    response_headers = {
+        key: value
+        for key, value in result.response.headers.items()
+        if key.lower() in {"content-type", "cache-control", "x-request-id"}
+    }
+    image_display_name = settings.model_display_name(result.final_model)
+    if image_display_name:
+        response_headers["x-ctc-image-model"] = image_display_name
+    body = result.response.content
+    status_code = result.response.status_code
+    await result.response.aclose()
+    log_image_request(
+        request_id=request_id,
+        user_id=request.headers.get("x-openwebui-user-id"),
+        model=result.final_model,
+        provider=settings.image_provider,
+        success=200 <= status_code < 300,
+        status_code=status_code,
+        latency_ms=(time.perf_counter() - started) * 1000,
+        prompt_characters=len(prompt),
+        error=None if 200 <= status_code < 300 else "upstream_http_error",
+    )
+    return Response(content=body, status_code=status_code, headers=response_headers)
+
+
+app.add_api_route("/images/generations", image_generations, methods=["POST"])
+app.add_api_route("/v1/images/generations", image_generations, methods=["POST"])
+
+
 async def chat_completions(request: Request) -> Response:
     started = time.perf_counter()
     request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
@@ -71,7 +252,15 @@ async def chat_completions(request: Request) -> Response:
         )
 
     prompt = extract_latest_user_prompt(messages)
-    decision = request.app.state.routing_service.decide(prompt)
+    try:
+        decision = request.app.state.routing_service.decide(
+            prompt, messages=messages, payload=payload
+        )
+    except ImageGenerationRequiresImageEndpoint as error:
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"message": str(error), "type": "modality_error"}},
+        )
     try:
         result = await request.app.state.executor.execute(
             payload=payload,
@@ -104,13 +293,16 @@ async def chat_completions(request: Request) -> Response:
         for key, value in result.response.headers.items()
         if key.lower() in {"content-type", "cache-control", "x-request-id"}
     }
+    display_name = request.app.state.settings.model_display_name(result.final_model)
 
     if payload.get("stream") is True:
         async def stream_body():
             success = False
             error_name = None
             try:
-                async for chunk in result.response.aiter_raw():
+                async for chunk in add_model_metadata_to_sse(
+                    result.response.aiter_raw(), display_name
+                ):
                     yield chunk
                 success = True
             except Exception as error:  # Response bytes may already be sent.
@@ -135,7 +327,23 @@ async def chat_completions(request: Request) -> Response:
             media_type="text/event-stream",
         )
 
-    body = result.response.content
+    raw_body = result.response.content
+    token_usage = None
+    provider_model = None
+    try:
+        upstream_payload = json.loads(raw_body)
+        if isinstance(upstream_payload, dict):
+            token_usage = upstream_payload.get("usage")
+            provider_model = upstream_payload.get("model")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        pass
+    raw_cost = result.response.headers.get("x-litellm-response-cost")
+    try:
+        cost_usd = float(raw_cost) if raw_cost is not None else None
+    except ValueError:
+        cost_usd = None
+    provider = result.response.headers.get("x-litellm-provider")
+    body = add_model_metadata(raw_body, display_name)
     await result.response.aclose()
     log_decision(
         request_id=request_id,
@@ -144,6 +352,10 @@ async def chat_completions(request: Request) -> Response:
         final_model=result.final_model,
         success=True,
         latency_ms=(time.perf_counter() - started) * 1000,
+        token_usage=token_usage if isinstance(token_usage, dict) else None,
+        cost_usd=cost_usd,
+        provider=provider,
+        provider_model=provider_model if isinstance(provider_model, str) else None,
     )
     return Response(
         content=body,
@@ -154,4 +366,3 @@ async def chat_completions(request: Request) -> Response:
 
 app.add_api_route("/chat/completions", chat_completions, methods=["POST"])
 app.add_api_route("/v1/chat/completions", chat_completions, methods=["POST"])
-

@@ -1,29 +1,92 @@
 model_list:
-  # Kept for backward compatibility with the Phase 1 Open WebUI connection.
-  - model_name: ctc-local
-    litellm_params:
-      model: ollama/qwen2.5:0.5b
-      api_base: http://host.docker.internal:11434
 
-  # Router-facing aliases. The router selects an alias; LiteLLM selects/provider-executes it.
-  - model_name: ctc-qwen-small
+  # ============================================================
+  # OPENAI - DIRECT API
+  # Keep using our existing OpenAI credits directly
+  # ============================================================
+
+  - model_name: ctc-openai
     litellm_params:
-      model: ollama/qwen2.5:0.5b
-      api_base: http://host.docker.internal:11434
+      model: openai/gpt-5.6-luna
+      api_key: os.environ/OPENAI_API_KEY
+
+
+  # ============================================================
+  # OPENROUTER - VERY CHEAP / FAST
+  # Everyday employee requests
+  # ============================================================
+
+  - model_name: ctc-qwen-flash
+    litellm_params:
+      model: openrouter/qwen/qwen3.7-flash
+      api_key: os.environ/OPENROUTER_API_KEY
+
+
+  # ============================================================
+  # OPENROUTER - BALANCED QWEN
+  # Professional work, documents, coding, multimodal
+  # ============================================================
+
+  - model_name: ctc-qwen-balanced
+    litellm_params:
+      model: openrouter/qwen/qwen3.8-27b
+      api_key: os.environ/OPENROUTER_API_KEY
+
+
+  # ============================================================
+  # OPENROUTER - STRONG QWEN
+  # Complex reasoning / difficult professional tasks
+  # ============================================================
 
   - model_name: ctc-qwen-strong
     litellm_params:
-      model: ollama/qwen2.5:1.5b
-      api_base: http://host.docker.internal:11434
+      model: openrouter/qwen/qwen3.8-max-0902
+      api_key: os.environ/OPENROUTER_API_KEY
+
+
+  # ============================================================
+  # OPENROUTER - GEMINI
+  # Strong general + large context + multimodal
+  # ============================================================
+
+  - model_name: ctc-gemini
+    litellm_params:
+      model: openrouter/google/gemini-3.8-flash
+      api_key: os.environ/OPENROUTER_API_KEY
+
+
+  # ============================================================
+  # OPENAI - DIRECT API / SOL
+  # Complex professional work benchmark candidate
+  # ============================================================
+
+  - model_name: ctc-openai-sol
+    litellm_params:
+      model: openai/gpt-5.6-sol
+      api_key: os.environ/OPENAI_API_KEY
+
+
+  # ============================================================
+  # OPENROUTER - CLAUDE SONNET
+  # Current fixed Sonnet model for reproducible benchmarking
+  # ============================================================
+
+  - model_name: ctc-claude-sonnet
+    litellm_params:
+      model: openrouter/anthropic/claude-sonnet-5
+      api_key: os.environ/OPENROUTER_API_KEY
+
+
+  # ============================================================
+  # OPENROUTER - CLAUDE OPUS
+  # Current fixed Opus model for reproducible benchmarking
+  # ============================================================
+
+  - model_name: ctc-claude-opus
+    litellm_params:
+      model: openrouter/anthropic/claude-opus-5
+      api_key: os.environ/OPENROUTER_API_KEY
+
 
 general_settings:
-  # Keep spend/token/model metadata, but never persist prompt or response bodies.
-  store_prompts_in_spend_logs: false
-  user_header_mappings:
-    - header_name: X-OpenWebUI-User-Id
-      litellm_user_role: internal_user
-    - header_name: X-OpenWebUI-User-Email
-      litellm_user_role: customer
-
-litellm_settings:
-  turn_off_message_logging: true
+  master_key: os.environ/LITELLM_MASTER_KEY

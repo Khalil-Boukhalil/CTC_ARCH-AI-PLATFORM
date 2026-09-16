@@ -6,6 +6,7 @@ import pytest
 from router.config import Settings
 from router.executor import LiteLLMExecutor
 from router.models import RoutingDecision, TaskCategory
+from router.response_metadata import add_model_metadata
 
 
 @pytest.mark.asyncio
@@ -41,4 +42,11 @@ async def test_failed_primary_model_falls_back_once():
     assert result.fallback_used is True
     assert result.final_model == "ctc-qwen-small"
     assert attempted_models == ["ctc-qwen-strong", "ctc-qwen-small"]
+    annotated = json.loads(
+        add_model_metadata(
+            result.response.content,
+            Settings().model_display_name(result.final_model),
+        )
+    )
+    assert annotated["model"] == "Qwen Small"
     await client.aclose()

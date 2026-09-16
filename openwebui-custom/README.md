@@ -38,8 +38,8 @@ markup churn and no extra CSS weight. Component rules are keyed on stable upstre
 ids (`#sidebar`, `#message-input-container`, `#messages-container`) or on `ctc-`
 prefixed classes owned by CTC-ARCH, which keeps them readable across upgrades.
 
-`ctc-premium-ui.patch` is applied **last**, because its hunks are cut against the
-tree produced by all of the patches above it. It is deliberately small and covers
+`ctc-premium-ui.patch` is applied after the other presentation patches because its
+hunks are cut against that customized tree. It is deliberately small and covers
 only what CSS cannot do:
 
 - `src/routes/+layout.svelte` — one import line for the design system.
@@ -55,6 +55,28 @@ only what CSS cannot do:
   `ctc-arch-auto` entry point as "CTC-ARCH AI" and marks it *Auto-routed*. The value
   sent to the backend is still the untouched upstream `model.id`, so AI Router and
   LiteLLM routing are unaffected.
+
+`ctc-model-attribution.patch` preserves the AI Router's safe OpenAI-compatible
+`model` response metadata as `actualModel` on the assistant message and renders it
+below the response actions. The field is saved with Open WebUI's existing message
+record, so it survives reopening a conversation; generated response content is not
+modified. Display-name aliases are controlled by the router's
+`MODEL_DISPLAY_NAMES_JSON` mapping, and unknown aliases are not exposed.
+
+`ctc-image-generation.patch` adds automatic server-side modality dispatch for
+the routed CTC model. It sends only the latest user prompt to the authenticated
+AI Router `/v1/modality` endpoint. Explicit image-creation requests use Open
+WebUI's existing image handler, file storage, chat association, permissions and
+inline rendering. If classification is unavailable, the request safely remains
+on the established text path. Image bytes are obtained through the AI Router and
+LiteLLM; the browser never receives a provider credential.
+
+For an existing Open WebUI volume, enable and point the persisted image settings
+at the internal route after rebuilding:
+
+```powershell
+.\scripts\configure-openwebui-images.ps1
+```
 
 The admin dashboard carries the same tokens in
 `admin-dashboard/src/ctc-arch-theme.css`, loaded after its existing `styles.css`.

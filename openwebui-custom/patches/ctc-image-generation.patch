@@ -1,0 +1,93 @@
+diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/middleware.py
+--- a/backend/open_webui/utils/middleware.py
++++ b/backend/open_webui/utils/middleware.py
+@@ -12,6 +12,7 @@ import time
+ from typing import Any, Optional
+ from uuid import uuid4
+ 
++import aiohttp
+ from aiocache import cached
+ from fastapi import HTTPException, Request
+ from fastapi.responses import HTMLResponse, JSONResponse
+@@ -101,6 +102,7 @@ from open_webui.utils.sanitize import sanitize_code
+ from open_webui.utils.task import (
+     get_task_model_id,
+     rag_template,
+@@ -112,6 +114,7 @@ from open_webui.utils.tools import (
+     get_tools,
+     get_updated_tool_function,
+ )
++from open_webui.utils.session_pool import get_session
+ from starlette.responses import JSONResponse, Response, StreamingResponse
+ 
+ logging.basicConfig(stream=sys.stdout, level=GLOBAL_LOG_LEVEL)
+@@ -119,6 +122,43 @@ log = logging.getLogger(__name__)
+ 
++CTC_AI_ROUTER_BASE_URL = os.getenv('CTC_AI_ROUTER_BASE_URL', '').rstrip('/')
++CTC_AI_ROUTER_API_KEY = os.getenv('CTC_AI_ROUTER_API_KEY', '')
++CTC_AUTO_MODEL_ID = os.getenv('CTC_AUTO_MODEL_ID', 'ctc-arch-auto')
++
++
++async def ctc_detect_image_generation(request: Request, form_data: dict) -> bool:
++    """Ask the internal router for modality without sending chat history."""
++    if (
++        not CTC_AI_ROUTER_BASE_URL
++        or not CTC_AI_ROUTER_API_KEY
++        or form_data.get('model') != CTC_AUTO_MODEL_ID
++        or getattr(request.state, 'internal', False) is True
++    ):
++        return False
++
++    prompt = get_last_user_message(form_data.get('messages', []))
++    if not isinstance(prompt, str) or not prompt.strip():
++        return False
++
++    try:
++        session = await get_session()
++        async with session.post(
++            f'{CTC_AI_ROUTER_BASE_URL}/modality',
++            json={'prompt': prompt},
++            headers={'Authorization': f'Bearer {CTC_AI_ROUTER_API_KEY}'},
++            timeout=aiohttp.ClientTimeout(total=3),
++        ) as response:
++            if response.status != 200:
++                log.warning('CTC modality detection returned HTTP %s; using text path', response.status)
++                return False
++            result = await response.json(content_type=None)
++            return result.get('modality') == 'image_generation'
++    except Exception as error:
++        log.warning('CTC modality detection failed (%s); using text path', type(error).__name__)
++        return False
++
++
+ async def publish_chat_finished_event(
+     request: Request, user: UserModel, metadata: dict, title: str, content: str, output: list | None = None
+ ):
+@@ -2535,8 +2575,28 @@ async def process_chat_payload(request, form_data, user, metadata, model):
+             raise Exception(f'{e}')
+ 
+     features = form_data.pop('features', None) or {}
++
++    # CTC-ARCH automatic modality dispatch. Open WebUI's native image handler
++    # performs generation, storage, message association and UI event emission.
++    # Permissions are checked here before the handler is invoked; router failure
++    # safely leaves the established text path unchanged.
++    if (
++        await Config.get('image_generation.enable')
++        and await ctc_detect_image_generation(request, form_data)
++        and (
++            getattr(user, 'role', None) == 'admin'
++            or await has_permission(
++                getattr(user, 'id', ''),
++                'features.image_generation',
++                await Config.get('user.permissions'),
++            )
++        )
++    ):
++        form_data = await chat_image_generation_handler(request, form_data, extra_params, user)
++        # Avoid a second generation through the native function-calling tool.
++        features['image_generation'] = False
++
+     extra_params['__features__'] = features
+     if features:
+         if 'voice' in features and features['voice']:

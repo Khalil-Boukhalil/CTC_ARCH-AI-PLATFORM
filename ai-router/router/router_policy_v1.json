@@ -1,0 +1,54 @@
+{
+  "policy_version": "ctc-arch-intelligent-router-v1",
+  "complexity": {
+    "weights": {
+      "reasoning": 0.25,
+      "constraints": 0.15,
+      "tokens": 0.10,
+      "files": 0.15,
+      "math": 0.15,
+      "task_depth": 0.20
+    },
+    "original_thresholds": {
+      "easy_max": 25.0,
+      "medium_max": 50.0,
+      "hard_max": 75.0
+    },
+    "active_thresholds": {
+      "easy_max": 23.5,
+      "medium_max": 29.5,
+      "hard_max": 35.5
+    }
+  },
+  "model_scoring": {
+    "quality_gate": 8.0,
+    "dynamic_weights": {
+      "quality_base": 0.35,
+      "quality_complexity": 0.15,
+      "reliability_base": 0.20,
+      "reliability_complexity": 0.0,
+      "suitability_base": 0.15,
+      "suitability_complexity": 0.10,
+      "cost_base": 0.20,
+      "cost_complexity": -0.15,
+      "latency_base": 0.10,
+      "latency_complexity": -0.10
+    },
+    "minimum_evidence": {
+      "category_difficulty": 3,
+      "category": 3,
+      "difficulty": 3,
+      "overall": 1
+    }
+  },
+  "specialist_experiments": {
+    "artifact_specialist": {
+      "enabled": false,
+      "model": "ctc-claude-opus",
+      "categories": ["document_generation", "artifact_editing", "excel_data"],
+      "minimum_complexity": 70.0,
+      "score_boost": 0.25,
+      "label": "experimental"
+    }
+  }
+}

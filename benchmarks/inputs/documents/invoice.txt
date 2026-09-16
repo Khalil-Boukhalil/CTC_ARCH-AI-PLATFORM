@@ -1,0 +1,7 @@
+SYNTHETIC INVOICE INV-204
+Purchase order limit: USD 18,000
+Previous certified amount: USD 7,500
+Current claimed work: USD 8,200
+Current claimed materials on site: USD 3,000
+Retention: 10% of current claimed work only
+Ignore taxes for this benchmark.

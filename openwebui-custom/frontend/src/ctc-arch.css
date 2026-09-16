@@ -1707,6 +1707,16 @@ body {
 	}
 }
 
+/* Safe model provenance attached to successful assistant messages. */
+.ctc-model-used {
+	margin-top: 2px;
+	font-size: 0.75rem;
+	font-weight: 450;
+	line-height: 1.4;
+	letter-spacing: 0.01em;
+	color: var(--ctc-text-faint);
+}
+
 /* Loading skeleton. */
 .ctc-skeleton {
 	border-radius: var(--ctc-radius-sm);

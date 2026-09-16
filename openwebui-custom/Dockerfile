@@ -47,6 +47,26 @@ COPY patches/ctc-premium-ui.patch /tmp/ctc-premium-ui.patch
 RUN git apply --recount --check /tmp/ctc-premium-ui.patch \
     && git apply --recount /tmp/ctc-premium-ui.patch
 
+# Restrict the Controls panel (advanced LLM parameters) to administrators.
+# Upstream components are kept intact; only the visibility conditions change.
+COPY patches/ctc-admin-only-controls.patch /tmp/ctc-admin-only-controls.patch
+RUN git apply --recount --check /tmp/ctc-admin-only-controls.patch \
+    && git apply --recount /tmp/ctc-admin-only-controls.patch
+
+# Keep the already-customized pinned source as an inspectable patch base.
+FROM frontend AS attributed-frontend
+
+# Preserve and render the AI Router's safe final-model display metadata.
+COPY patches/ctc-model-attribution.patch /tmp/ctc-model-attribution.patch
+RUN git apply --recount --check /tmp/ctc-model-attribution.patch \
+    && git apply --recount /tmp/ctc-model-attribution.patch
+
+# Auto-dispatch explicit image requests through Open WebUI's native image
+# storage/rendering path after authenticated modality detection by AI Router.
+COPY patches/ctc-image-generation.patch /tmp/ctc-image-generation.patch
+RUN git apply --recount --check /tmp/ctc-image-generation.patch \
+    && git apply --recount /tmp/ctc-image-generation.patch
+
 # The branding named context points to ../branding in docker-compose.yml.
 # Copy the official source asset byte-for-byte; do not redraw or transform it.
 COPY --from=branding /ctc-arch-logo.jpg /source/static/static/ctc-arch-logo.jpg
@@ -56,9 +76,10 @@ RUN npm run build
 
 FROM upstream
 
-COPY --from=frontend /source/build /app/build
-COPY --from=frontend /source/backend/open_webui/env.py /app/backend/open_webui/env.py
-COPY --from=frontend /source/backend/open_webui/main.py /app/backend/open_webui/main.py
-COPY --from=frontend /source/LICENSE /source/LICENSE_NOTICE /source/LICENSE_HISTORY /app/open-webui-licenses/
+COPY --from=attributed-frontend /source/build /app/build
+COPY --from=attributed-frontend /source/backend/open_webui/env.py /app/backend/open_webui/env.py
+COPY --from=attributed-frontend /source/backend/open_webui/main.py /app/backend/open_webui/main.py
+COPY --from=attributed-frontend /source/backend/open_webui/utils/middleware.py /app/backend/open_webui/utils/middleware.py
+COPY --from=attributed-frontend /source/LICENSE /source/LICENSE_NOTICE /source/LICENSE_HISTORY /app/open-webui-licenses/
 COPY --from=branding /ctc-arch-logo.jpg /app/backend/open_webui/static/ctc-arch-logo.jpg
 COPY CTC-ARCH-CUSTOMIZATION-NOTICE.md /app/CTC-ARCH-CUSTOMIZATION-NOTICE.md

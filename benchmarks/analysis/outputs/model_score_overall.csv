@@ -1,0 +1,9 @@
+model_alias,attempted,successful,failed,quality,quality_scored_n,automatic_scored_n,human_scored_n,manual_review_pending_n,quality_coverage,reliability,average_latency_ms,total_cost_usd,average_cost_usd,input_tokens,output_tokens,total_tokens,suitability,cost_efficiency,latency_efficiency,model_score,quality_gate_pass,confidence
+ctc-openai,50,50,0,9.3598,44,44,0,6,0.88,10.0,2078.717,0.0069202,0.0001384,8369,4372,12741,9.3598,9.7199,10.0,9.5879,True,high
+ctc-openai-sol,50,50,0,9.5947,44,44,0,6,0.88,10.0,3290.299,0.094916,0.00189832,8369,3072,11441,9.5947,1.7941,9.0271,8.8389,True,high
+ctc-claude-sonnet,50,50,0,9.2727,44,44,0,6,0.88,10.0,5864.2878,0.113608,0.00227216,11964,8968,20932,9.2727,1.239,4.8208,8.1696,True,high
+ctc-qwen-balanced,50,50,0,8.9129,44,44,0,6,0.88,10.0,11939.8466,0.05032083,0.00100642,10679,21029,31708,8.9129,3.7489,0.0,7.7226,True,high
+ctc-qwen-strong,50,50,0,8.9508,44,44,0,6,0.88,10.0,8633.0065,0.116324,0.00232648,9877,16095,25972,8.9508,1.166,1.9554,7.6826,True,high
+ctc-claude-opus,50,50,0,8.9271,44,44,0,6,0.88,10.0,7320.2989,0.40827,0.0081654,11964,13938,25902,8.9271,0.0,3.1814,7.6744,True,high
+ctc-gemini,50,50,0,8.0038,44,44,0,6,0.88,10.0,6445.5939,0.09616425,0.00192329,10844,23475,34319,8.0038,1.7538,4.1235,7.39,True,high
+ctc-qwen-flash,50,50,0,3.4849,44,44,0,6,0.88,10.0,10919.8141,0.00499222,9.984e-05,8167,36517,44684,3.4849,10.0,0.2007,5.111,False,high

@@ -4,7 +4,7 @@ const costFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
   minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
+  maximumFractionDigits: 6,
 });
 
 export default function ModelUsageTable({ models }) {
@@ -58,4 +58,3 @@ export default function ModelUsageTable({ models }) {
     </article>
   );
 }
-

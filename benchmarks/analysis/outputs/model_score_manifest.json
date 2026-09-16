@@ -1,0 +1,64 @@
+{
+  "benchmark_version": "ctc-arch-benchmark-v1.0.1",
+  "models": [
+    "ctc-claude-opus",
+    "ctc-claude-sonnet",
+    "ctc-gemini",
+    "ctc-openai",
+    "ctc-openai-sol",
+    "ctc-qwen-balanced",
+    "ctc-qwen-flash",
+    "ctc-qwen-strong"
+  ],
+  "categories": [
+    "general",
+    "professional_writing",
+    "construction",
+    "estimating_qs",
+    "architecture_design",
+    "document_analysis",
+    "excel_data",
+    "vision",
+    "complex_reasoning",
+    "coding_automation"
+  ],
+  "case_count": 50,
+  "canonical_rows": 400,
+  "infrastructure_failure_rows": 50,
+  "sources": [
+    {
+      "file": "full-benchmark-v101.jsonl",
+      "rows": 250,
+      "sha256": "d65c75ad7480725edfa331e836f375886b06f04cb451cdc24c5d821c400d0ea3"
+    },
+    {
+      "file": "benchmark-new-models-v101.jsonl",
+      "rows": 150,
+      "sha256": "52626ef4ebce29e23472578fc756d3e73158e24ca022903472cba4200735f333"
+    },
+    {
+      "file": "benchmark-openai-sol-v101-rerun.jsonl",
+      "rows": 50,
+      "sha256": "f41d8e6d5e861c78ad4ae255a66fe5eeeed84bd33b52d54558371dbb1565a83d"
+    }
+  ],
+  "noncanonical_smoke_files": [
+    "smoke-all-models-qs01.jsonl",
+    "smoke-openai-qs01-v101.jsonl",
+    "smoke-qwen-flash-qs01.jsonl"
+  ],
+  "quality_gate": 8.0,
+  "formula": "0.40*Quality + 0.20*Reliability + 0.20*Suitability + 0.10*CostEfficiency + 0.10*LatencyEfficiency",
+  "manual_review_pending_rows": 48,
+  "outputs": [
+    "model_score_by_category.csv",
+    "model_score_by_category_difficulty.csv",
+    "model_score_by_difficulty.csv",
+    "model_score_exclusions.csv",
+    "model_score_manifest.json",
+    "model_score_manual_review_pending.csv",
+    "model_score_overall.csv",
+    "model_score_report.md",
+    "model_score_routing_matrix.csv"
+  ]
+}

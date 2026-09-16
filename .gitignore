@@ -19,6 +19,11 @@ openwebui-custom/stage-admin-api/
 reverse-proxy/stage/
 *.pyc
 
+# Benchmark outputs may contain provider responses and usage metadata.
+benchmarks/results/*.jsonl
+benchmarks/results/*.csv
+!benchmarks/results/.gitkeep
+
 # Local operational backups contain company data and secrets.
 backups/
 certificates/*.crt

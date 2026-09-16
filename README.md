@@ -232,6 +232,14 @@ columns, most-used model, provider identifiers, cost, and request share. Model
 names are discovered from the API; adding a LiteLLM alias requires no frontend
 condition or hardcoded column.
 
+Gateway-wide model, provider, token, request, and billed-spend totals include
+every successful LiteLLM row, including benchmark/system traffic recorded under
+`default_user_id` or without a current Open WebUI identity. Employee tables
+remain restricted to current Open WebUI users, so unattributed spend is visible
+without being assigned to a person. The dashboard aggregates LiteLLM's common
+USD `spend` field for every provider; it does not maintain provider-specific
+prices. Zero-cost local models remain valid zero-spend rows.
+
 Run the Router V1.1 tests and builds:
 
 ```powershell

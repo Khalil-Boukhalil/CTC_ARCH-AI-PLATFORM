@@ -14,6 +14,7 @@ FORWARDED_HEADERS = {
     "x-openwebui-user-id",
     "x-openwebui-user-name",
     "x-openwebui-user-email",
+    "x-openwebui-user-role",
     "x-request-id",
 }
 # LiteLLM reports an unknown/unavailable model alias as HTTP 400. Authentication
@@ -26,6 +27,12 @@ class ExecutionResult:
     response: httpx.Response
     final_model: str
     fallback_used: bool
+
+
+@dataclass
+class ImageExecutionResult:
+    response: httpx.Response
+    final_model: str
 
 
 class UpstreamModelsFailed(Exception):
@@ -95,3 +102,33 @@ class LiteLLMExecutor:
                 break
 
         raise UpstreamModelsFailed(last_error)
+
+    async def execute_image(
+        self,
+        *,
+        payload: dict,
+        incoming_headers: dict[str, str],
+    ) -> ImageExecutionResult:
+        """Proxy an image request through LiteLLM using the trusted alias.
+
+        The caller-provided model is never honored. Provider selection remains a
+        server-side configuration decision and credentials remain in LiteLLM.
+        """
+        request_payload = dict(payload)
+        request_payload["model"] = self.settings.image_model
+        headers = {
+            key: value
+            for key, value in incoming_headers.items()
+            if key.lower() in FORWARDED_HEADERS
+        }
+        request = self.client.build_request(
+            "POST",
+            f"{self.settings.litellm_base_url}/images/generations",
+            headers=headers,
+            json=request_payload,
+        )
+        response = await self.client.send(request)
+        return ImageExecutionResult(
+            response=response,
+            final_model=self.settings.image_model,
+        )
