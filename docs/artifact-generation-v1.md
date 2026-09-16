@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented on branch `experiment/artifact-generation-v1` (baseline: Router V2 commit `916b804`). Not deployed and not merged. Validated with mocked model content only; no paid provider call was made during implementation or testing.
+Implemented on branch `experiment/artifact-generation-v1` (baseline: Router V2 commit `916b804`). Deployed locally on 2026-09-16 for testing (not merged). Implementation and automated tests used mocked content only; two authorized live calls were then made: one Excel estimate (GPT-5.6 Luna, 814 + 182 tokens, USD 0.0006) and one image (gpt-image-1.5, USD 0.137), both successful end to end.
 
 Employees can now ask, in the normal chat, for a downloadable `.docx`, `.xlsx` or `.pptx` and receive a real Office file attached to the assistant message. Image generation, which had been failing on every attempt, is repaired.
 
@@ -69,6 +69,8 @@ The model returns one JSON object `{"spec": …}`; `artifact-service/app/schema.
 Limits (single place: `LIMITS`): 300 blocks, 500 table rows, 12 sheets × 2000 rows × 40 columns, 40 slides, 4000 characters per text, 600 KB of spec JSON, 15 MB rendered file. Rows must be rectangular; sheet names must be Excel-legal and unique; totals must reference existing columns.
 
 Formulas are whitelisted, not evaluated: cell/range references, arithmetic, and `SUM AVERAGE MIN MAX COUNT ROUND IF ABS COUNTA PRODUCT`. External links, `HYPERLINK`, `WEBSERVICE`, `INDIRECT`, DDE-style `cmd|…` and sheet/book references are rejected by tests.
+
+Trailing total rows supplied by the model inside `rows` are dropped when `totals` is declared, so the server-generated totals row is the only total (first live run: the model added a Grand Total row and `totals`, which double-counted; fixed with a regression test in `tests/test_live_regressions.py`).
 
 Invalid output triggers one repair round (the validation errors are sent back to the model); a second failure returns HTTP 422 and the chat continues with a failure context. Bare specs and a missing `artifact_type` are tolerated; a spec of the wrong type is rejected.
 

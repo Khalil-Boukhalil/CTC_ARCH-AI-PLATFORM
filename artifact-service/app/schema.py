@@ -151,6 +151,21 @@ class Cell(StrictModel):
 
 
 SheetValue = Union[Cell, Text, float, int, None]
+TOTAL_LABEL = re.compile(r"^\s*(?:grand\s+|sub\s*|overall\s+)?(?:total|totals|sum)\s*:?\s*$", re.IGNORECASE)
+
+
+def _is_total_row(row: list) -> bool:
+    """A row whose only text is a total label and whose other cells are empty or formulas."""
+    labels = [value for value in row if isinstance(value, str) and value.strip()]
+    if len(labels) != 1 or not TOTAL_LABEL.match(labels[0]):
+        return False
+    return all(
+        value is None
+        or (isinstance(value, (int, float)) and not isinstance(value, bool))
+        or (isinstance(value, Cell) and (value.formula is not None or isinstance(value.value, (int, float)) or value.value is None))
+        or (isinstance(value, str) and (value.strip() == "" or TOTAL_LABEL.match(value)))
+        for value in row
+    )
 
 
 class Sheet(StrictModel):
@@ -178,6 +193,13 @@ class Sheet(StrictModel):
         unknown = set(self.totals) - headers
         if unknown:
             raise ValueError(f"totals reference unknown columns: {sorted(unknown)}")
+        # Models sometimes append their own "Grand Total" row inside `rows` AND
+        # declare `totals`; the automatic totals row would then sum the model's
+        # total again (observed in the first live run: 110,550 became 221,100).
+        # When totals are declared, trailing total-label rows are dropped and the
+        # server-generated totals row is the single source of truth.
+        while self.totals and self.rows and _is_total_row(self.rows[-1]):
+            self.rows = self.rows[:-1]
         return self
 
 

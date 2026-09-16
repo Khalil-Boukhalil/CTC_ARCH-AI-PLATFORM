@@ -38,7 +38,8 @@ _XLSX = (
     "Rules: every row must have exactly one cell per column. Percentages are fractions (0.07 for 7%). "
     "Formulas may only use cell references, arithmetic and SUM, AVERAGE, MIN, MAX, COUNT, ROUND, IF, ABS, COUNTA, "
     "PRODUCT; the header is row 1 and data starts at row 2, so the first data row is row 2. "
-    "Use formulas for derived columns (e.g. amount = quantity * rate) and \"totals\" for column totals. "
+    "Use formulas for derived columns (e.g. amount = quantity * rate) and \"totals\" for column totals; "
+    "\"totals\" produces the total row, so never add a Total or Grand Total row inside \"rows\". "
     f"Limits: {LIMITS['xlsx_sheets']} sheets, {LIMITS['xlsx_rows']} rows and {LIMITS['xlsx_columns']} columns per sheet. "
     "For a bill of quantities or estimate, include item, description, unit, quantity, rate and amount columns and a totals row."
 )
