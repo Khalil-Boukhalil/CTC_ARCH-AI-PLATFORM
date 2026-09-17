@@ -53,7 +53,7 @@ services:
     environment:
       WEBUI_NAME: CTC-ARCH AI
       WEBUI_URL: https://ai.ctc-arch.lan
-      CORS_ALLOW_ORIGIN: https://ai.ctc-arch.lan;https://ai.ctc-arch.local
+      CORS_ALLOW_ORIGIN: https://ai.ctc-arch.lan;https://ai.ctc-arch.local;${CTC_LAN_ORIGIN:-http://127.0.0.1}
       # Used for a new Open WebUI volume. Existing installations use the
       # one-time configure-openwebui-router.ps1 migration documented below.
       OPENAI_API_BASE_URL: http://ai-router:8000/v1
