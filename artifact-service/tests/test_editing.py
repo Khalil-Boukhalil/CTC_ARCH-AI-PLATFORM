@@ -67,4 +67,8 @@ def test_edit_plan_rejects_arbitrary_or_unsafe_operations():
 
 def test_inventory_and_versioned_filename():
     assert inspect_artifact(docx_bytes(), "docx")["paragraphs"][0]["text"] == "Overview"
+    # python-pptx Slides does not support slicing; every real PPTX edit request
+    # failed with HTTP 400 before this was covered.
+    slides = inspect_artifact(pptx_bytes(), "pptx")["slides"]
+    assert [slide["number"] for slide in slides] == [1, 2] and "First" in slides[0]["texts"]
     assert build_versioned_filename("Progress_Report_v2.docx", "docx", 3) == "Progress_Report_v3.docx"

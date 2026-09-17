@@ -167,7 +167,7 @@ def inspect_artifact(content: bytes, artifact_type: str) -> dict:
     presentation = Presentation(io.BytesIO(content))
     return {"slides": [{"number": i + 1, "texts": [shape.text[:1500] for shape in slide.shapes
                                                        if getattr(shape, "has_text_frame", False) and shape.text.strip()]}
-                       for i, slide in enumerate(presentation.slides[:40])]}
+                       for i, slide in enumerate(list(presentation.slides)[:40])]}
 
 
 def _heading_level(paragraph: Paragraph) -> int | None:

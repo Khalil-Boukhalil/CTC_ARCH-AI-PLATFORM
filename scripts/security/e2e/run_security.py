@@ -233,6 +233,52 @@ def main() -> int:
             check("owner can edit own Office artifact (continuity)", bool(new_id) and new_id != alice_files["docx"],
                   {"status": response.status_code, "files": edited.get("files")})
 
+        # Owner-side editing of every work-product type (continuity), including a HEIC phone photo.
+        for kind, prompt in [("xlsx", "Update the Excel sheet: add a reviewed sheet."),
+                             ("pptx", "Update the PowerPoint presentation: add a reviewed slide."),
+                             ("image", "Edit this image: keep everything the same but make the sky purple.")]:
+            chat = next((c for c in alice_chats if c[0] == kind), None)
+            if not chat:
+                check(f"owner can edit own {kind} (continuity)", False, "no source chat")
+                continue
+            before_edit = len(records())
+            response, edit_id = completion(client, alice, prompt, chat_id=chat[1], parent_id=chat[2])
+            edited = message_of(client, alice, chat[1], edit_id)
+            new_id = (edited.get("files") or [{}])[0].get("id") or ((edited.get("files") or [{}])[0].get("url") or "").split("/files/")[-1].split("/")[0]
+            ok = bool(new_id) and new_id != alice_files[kind]
+            if kind == "image":
+                ok = ok and any(r["kind"] == "image_edit" and r["user_id"] == alice_id for r in records()[before_edit:])
+            check(f"owner can edit own {kind} (continuity)", ok, {"status": response.status_code, "files": edited.get("files")})
+
+        heic_b64 = compose_exec("open-webui", (
+            "import base64, io\n"
+            "from PIL import Image\n"
+            "from pillow_heif import register_heif_opener\n"
+            "register_heif_opener()\n"
+            "buffer = io.BytesIO()\n"
+            "Image.new('RGB', (64, 48), (30, 120, 200)).save(buffer, format='HEIF')\n"
+            "print(base64.b64encode(buffer.getvalue()).decode())\n"
+        )).strip()
+        heic = base64.b64decode(heic_b64)
+        heic_upload = client.post(f"{WEBUI}/api/v1/files/", headers=auth(alice),
+                                  files={"file": ("IMG_0001.HEIC", heic, "image/heic")})
+        check("owner can upload a HEIC phone photo", heic_upload.status_code == 200 and heic[4:12] in (b"ftypheic", b"ftypmif1"),
+              heic_upload.text[:200])
+        if heic_upload.status_code == 200:
+            heic_id = heic_upload.json()["id"]
+            before_edit = len(records())
+            response, edit_id = completion(client, alice, "Edit this image: change the background to white.",
+                                           files=[{"type": "image", "url": f"/api/v1/files/{heic_id}/content",
+                                                   "name": "IMG_0001.HEIC", "content_type": "image/heic"}])
+            chat_id = response_chat_id(response) or latest_chat_id(client, alice)
+            edited = message_of(client, alice, chat_id, edit_id)
+            edits = [r for r in records()[before_edit:] if r["kind"] == "image_edit" and r["user_id"] == alice_id]
+            normalized = bool(edits) and "image/heic" not in edits[0]["text"].lower() and "ftypheic" not in edits[0]["text"] \
+                and ("image/png" in edits[0]["text"].lower() or "image/jpeg" in edits[0]["text"].lower())
+            check("HEIC photo edit: provider receives a normalized PNG/JPEG, new version attached",
+                  normalized and bool(edited.get("files")), {"status": response.status_code, "edits": len(edits),
+                                                            "files": edited.get("files")})
+
         # ---- Bob attacks Alice's data ----------------------------------------------------------
         for kind, chat_id, _ in alice_chats:
             status = client.get(f"{WEBUI}/api/v1/chats/{chat_id}", headers=auth(bob)).status_code
