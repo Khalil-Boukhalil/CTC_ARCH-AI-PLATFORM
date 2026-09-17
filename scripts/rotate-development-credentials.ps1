@@ -96,12 +96,10 @@ try {
         throw "PostgreSQL rejected the password rotation."
     }
 
-    Set-OpenWebUIRouterKey $newLiteLLMKey
     [IO.File]::Move($stagedEnvPath, $envPath, $true)
 } catch {
     $rollbackSql = "ALTER ROLE `"$($values['POSTGRES_USER'])`" WITH PASSWORD '$oldPostgresPassword';"
     $rollbackSql | docker exec -i ctc-postgres psql -v ON_ERROR_STOP=1 -U $values["POSTGRES_USER"] -d $values["POSTGRES_DB"] | Out-Null
-    Set-OpenWebUIRouterKey $oldLiteLLMKey
     if (Test-Path -LiteralPath $stagedEnvPath) {
         [IO.File]::Delete($stagedEnvPath)
     }
@@ -111,7 +109,7 @@ try {
 docker compose -f (Join-Path $projectRoot "docker-compose.yml") up -d --no-build --force-recreate postgres
 if ($LASTEXITCODE -ne 0) { throw "Failed to recreate PostgreSQL after rotation." }
 
-docker compose -f (Join-Path $projectRoot "docker-compose.yml") up -d --no-build --force-recreate litellm admin-api open-webui
+docker compose -f (Join-Path $projectRoot "docker-compose.yml") up -d --no-build --force-recreate litellm ai-router admin-api collaboration-worker
 if ($LASTEXITCODE -ne 0) { throw "Failed to recreate dependent services after rotation." }
 
 Write-Output "Credential rotation completed without printing secret values."

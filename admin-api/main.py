@@ -1,3 +1,5 @@
+import os
+
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 
 from analytics import build_model_usage
@@ -8,7 +10,16 @@ from collaboration_v3 import admin_router as collaboration_admin_router, router 
 from database import get_model_usage_rows, get_openwebui_users, get_usage_by_user
 
 
-app = FastAPI(title="CTC-ARCH Admin Usage API", root_path="/admin-api")
+# Interactive docs and the OpenAPI schema are served only when explicitly
+# enabled (development); in production they would publish the admin surface.
+_docs_enabled = os.getenv("ADMIN_API_DOCS_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
+app = FastAPI(
+    title="CTC-ARCH Admin Usage API",
+    root_path="/admin-api",
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 admin_router = APIRouter(
     prefix="/admin",

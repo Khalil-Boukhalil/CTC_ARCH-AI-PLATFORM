@@ -146,7 +146,7 @@ async def execute_job(job):
         _checkpoint(job, "", "streaming")
         await publish(job["chat_id"], {"type": "message.state", "message_id": job["assistant_message_id"], "status": "streaming", "content": ""})
         headers = {
-            "Authorization": f"Bearer {os.environ['LITELLM_MASTER_KEY']}",
+            "Authorization": f"Bearer {os.environ['CTC_INTERNAL_API_KEY']}",
             "x-openwebui-user-id": job["requested_by_user_id"],
             "x-openwebui-user-name": job["requested_by_name"],
             "x-openwebui-user-email": job["requested_by_email"],

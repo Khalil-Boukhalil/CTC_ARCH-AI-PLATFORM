@@ -1,0 +1,145 @@
+# Disposable security acceptance stack (project: ctc-security-e2e).
+#
+# Real CTC ARCH images (Open WebUI, AI Router, artifact-service, Admin API) wired
+# exactly like production, but LiteLLM is replaced by a recording fake and every
+# data directory is tmpfs: nothing persists, no named volume is created, and no
+# production container, network or volume is touched. Ports bind to 127.0.0.1.
+#
+# Run: scripts/security/e2e/Run-SecurityE2E.ps1
+name: ctc-security-e2e
+
+x-postgres-env: &postgres-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: e2e
+  POSTGRES_USER: e2e
+  POSTGRES_PASSWORD: e2e-only-password
+
+services:
+  postgres:
+    image: postgres@sha256:e38411452a464af89e5adadb8d223bf53b898d47d6ef918b2d58c08707350449
+    environment:
+      POSTGRES_DB: e2e
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e-only-password
+    tmpfs: [/var/lib/postgresql/data]
+    volumes:
+      - ./init-spendlogs.sql:/docker-entrypoint-initdb.d/01-spendlogs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U e2e -d e2e"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis@sha256:bb186d083732f669da90be8b0f975a37812b15e913465bb14d845db72a4e3e08
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  stub-litellm:
+    image: ctc-arch/admin-api:1.0
+    command: ["python", "/srv/stub_litellm.py"]
+    environment:
+      <<: *postgres-env
+      STUB_LITELLM_KEY: e2e-litellm-upstream-key
+    volumes:
+      - ./stub_litellm.py:/srv/stub_litellm.py:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health', timeout=3)"]
+      interval: 3s
+      retries: 20
+
+  ai-router:
+    image: ctc-arch/ai-router:1.0
+    environment:
+      <<: *postgres-env
+      LITELLM_BASE_URL: http://stub-litellm:4000/v1
+      LITELLM_API_KEY: e2e-litellm-upstream-key
+      ROUTER_INTERNAL_API_KEY: e2e-internal-service-key
+      PUBLIC_MODEL_NAME: ctc-arch-auto
+      SMALL_MODEL: ctc-openai
+      STRONG_MODEL: ctc-openai
+      IMAGE_MODEL: ctc-openai-image
+      IMAGE_PROVIDER: openai
+      ARTIFACT_MODEL: ctc-claude-opus
+      INTELLIGENT_ROUTING_ENABLED: "true"
+      INTELLIGENT_ROUTING_VERSION: v2
+      IMAGE_PROMPTS_IN_CHAT: text
+      BUDGET_ENFORCEMENT_ENABLED: "true"
+      BUDGET_FAIL_OPEN: "false"
+    depends_on:
+      stub-litellm: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 3s
+      retries: 20
+
+  artifact-service:
+    image: ctc-arch/artifact-service:1.0
+    environment:
+      AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      AI_ROUTER_API_KEY: e2e-internal-service-key
+      ARTIFACT_INTERNAL_API_KEY: e2e-internal-service-key
+      ARTIFACT_MODEL: ctc-claude-opus
+    depends_on:
+      ai-router: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
+      interval: 3s
+      retries: 20
+
+  open-webui:
+    image: ctc-arch/open-webui:0.11.0
+    depends_on:
+      ai-router: {condition: service_healthy}
+      artifact-service: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:18091:8080"
+    tmpfs: [/app/backend/data]
+    environment:
+      WEBUI_NAME: CTC-ARCH AI (security e2e)
+      WEBUI_SECRET_KEY: e2e-only-webui-secret
+      OPENAI_API_BASE_URL: http://ai-router:8000/v1
+      OPENAI_API_KEY: e2e-internal-service-key
+      OPENAI_API_BASE_URLS: http://ai-router:8000/v1
+      OPENAI_API_KEYS: e2e-internal-service-key
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_IMAGE_GENERATION: "true"
+      ENABLE_IMAGE_PROMPT_GENERATION: "false"
+      IMAGE_GENERATION_ENGINE: openai
+      IMAGE_GENERATION_MODEL: ctc-openai-image
+      IMAGE_SIZE: auto
+      IMAGES_OPENAI_API_BASE_URL: http://ai-router:8000/v1
+      IMAGES_OPENAI_API_KEY: e2e-internal-service-key
+      ENABLE_FORWARD_USER_INFO_HEADERS: "true"
+      CTC_AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      CTC_AI_ROUTER_API_KEY: e2e-internal-service-key
+      CTC_AUTO_MODEL_ID: ctc-arch-auto
+      CTC_ARTIFACT_SERVICE_BASE_URL: http://artifact-service:8100
+      CTC_ARTIFACT_SERVICE_API_KEY: e2e-internal-service-key
+      ENABLE_SIGNUP: "true"
+      ENABLE_FOLLOW_UP_GENERATION: "false"
+      ENABLE_TITLE_GENERATION: "false"
+      ENABLE_TAGS_GENERATION: "false"
+      HF_HUB_OFFLINE: "1"
+      RAG_EMBEDDING_MODEL_AUTO_UPDATE: "false"
+
+  admin-api:
+    image: ctc-arch/admin-api:1.0
+    depends_on:
+      postgres: {condition: service_healthy}
+      open-webui: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:18092:5000"
+    tmpfs: [/data/collaboration-files]
+    environment:
+      <<: *postgres-env
+      OPENWEBUI_BASE_URL: http://open-webui:8080
+      REDIS_URL: redis://redis:6379/0
+      AI_ROUTER_BASE_URL: http://ai-router:8000/v1
+      CTC_INTERNAL_API_KEY: e2e-internal-service-key
+      COLLABORATION_FILES_PATH: /data/collaboration-files
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/', timeout=3)"]
+      interval: 3s
+      retries: 30

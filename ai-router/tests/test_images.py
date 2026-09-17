@@ -56,6 +56,7 @@ async def test_successful_image_generation_uses_configured_alias():
     settings = Settings(
         litellm_base_url="http://litellm.test/v1",
         image_model="ctc-openai-image",
+        litellm_api_key="router-upstream-key",
     )
     executor = LiteLLMExecutor(settings, client=client)
     result = await executor.execute_image(
@@ -66,7 +67,8 @@ async def test_successful_image_generation_uses_configured_alias():
     assert result.response.status_code == 200
     assert result.final_model == "ctc-openai-image"
     assert captured["payload"]["model"] == "ctc-openai-image"
-    assert captured["authorization"] == "Bearer internal-key"
+    # The caller's internal key is never relayed; the router uses its own credential.
+    assert captured["authorization"] == "Bearer router-upstream-key"
     await client.aclose()
 
 

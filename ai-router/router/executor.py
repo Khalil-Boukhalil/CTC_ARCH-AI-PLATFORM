@@ -7,8 +7,11 @@ from .decision_logging import log_attempt_failure
 from .models import RoutingDecision
 
 
+# The caller's Authorization header is never forwarded: callers authenticate to
+# the router with the internal service key, and the router authenticates to
+# LiteLLM with its own credential. Identity headers are forwarded only after
+# the caller passed router authentication (see router.main).
 FORWARDED_HEADERS = {
-    "authorization",
     "content-type",
     "user-agent",
     "x-openwebui-user-id",
@@ -37,6 +40,24 @@ class ImageExecutionResult:
 
 class UpstreamModelsFailed(Exception):
     pass
+
+
+# LiteLLM proxy request-body controls that could change attribution, routing,
+# credentials or accounting. They are never accepted from callers; the router
+# and LiteLLM configuration are the only authority for them.
+LITELLM_CONTROL_FIELDS = frozenset({
+    "user", "metadata", "litellm_metadata", "litellm_call_id", "litellm_session_id",
+    "tags", "fallbacks", "context_window_fallbacks", "content_policy_fallbacks",
+    "api_base", "base_url", "api_key", "api_version", "organization", "extra_headers",
+    "mock_response", "mock_testing_fallbacks", "mock_timeout", "num_retries",
+    "caching", "cache", "no-log", "no_log", "guardrails", "model_list",
+    "secret_fields", "proxy_server_request", "custom_llm_provider", "input_cost_per_token",
+    "output_cost_per_token", "aws_access_key_id", "vertex_credentials",
+})
+
+
+def sanitize_payload(payload: dict) -> dict:
+    return {key: value for key, value in payload.items() if key not in LITELLM_CONTROL_FIELDS}
 
 
 def _with_call_id(
@@ -69,6 +90,20 @@ class LiteLLMExecutor:
         if self._owns_client:
             await self.client.aclose()
 
+    def _upstream_headers(
+        self, incoming_headers: dict[str, str], *, content_type: str | None = None
+    ) -> dict[str, str]:
+        headers = {
+            key.lower(): value
+            for key, value in incoming_headers.items()
+            if key.lower() in FORWARDED_HEADERS
+        }
+        if content_type is not None:
+            headers["content-type"] = content_type
+        if self.settings.litellm_api_key:
+            headers["authorization"] = f"Bearer {self.settings.litellm_api_key}"
+        return headers
+
     async def execute(
         self,
         *,
@@ -81,14 +116,10 @@ class LiteLLMExecutor:
         candidates = (decision.selected_model, decision.fallback_model)
         last_error = "unknown upstream error"
         is_streaming = payload.get("stream") is True
-        headers = {
-            key: value
-            for key, value in incoming_headers.items()
-            if key.lower() in FORWARDED_HEADERS
-        }
+        headers = self._upstream_headers(incoming_headers)
 
         for attempt, model in enumerate(candidates, start=1):
-            request_payload = dict(payload)
+            request_payload = sanitize_payload(payload)
             request_payload["model"] = model
             try:
                 request = self.client.build_request(
@@ -131,13 +162,9 @@ class LiteLLMExecutor:
         The caller-provided model is never honored. Provider selection remains a
         server-side configuration decision and credentials remain in LiteLLM.
         """
-        request_payload = dict(payload)
+        request_payload = sanitize_payload(payload)
         request_payload["model"] = self.settings.image_model
-        headers = {
-            key: value
-            for key, value in incoming_headers.items()
-            if key.lower() in FORWARDED_HEADERS
-        }
+        headers = self._upstream_headers(incoming_headers)
         request = self.client.build_request(
             "POST",
             f"{self.settings.litellm_base_url}/images/generations",
@@ -164,12 +191,7 @@ class LiteLLMExecutor:
         query-level model parameter takes precedence over any stale or
         caller-controlled multipart model field.
         """
-        headers = {
-            key: value
-            for key, value in incoming_headers.items()
-            if key.lower() in FORWARDED_HEADERS and key.lower() != "content-type"
-        }
-        headers["content-type"] = content_type
+        headers = self._upstream_headers(incoming_headers, content_type=content_type)
         headers = _with_call_id(headers, call_id)
         request = self.client.build_request(
             "POST",
@@ -197,13 +219,10 @@ class LiteLLMExecutor:
         normal Router V2 scoring remains untouched and the specialist policy has
         one auditable configuration source.
         """
-        request_payload = dict(payload)
+        request_payload = sanitize_payload(payload)
         request_payload["model"] = self.settings.artifact_model
         request_payload["stream"] = False
-        headers = {
-            key: value for key, value in incoming_headers.items()
-            if key.lower() in FORWARDED_HEADERS
-        }
+        headers = self._upstream_headers(incoming_headers)
         request = self.client.build_request(
             "POST", f"{self.settings.litellm_base_url}/chat/completions",
             headers=_with_call_id(headers, call_id), json=request_payload,

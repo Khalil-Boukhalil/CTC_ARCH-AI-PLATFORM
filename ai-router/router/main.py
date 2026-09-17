@@ -53,9 +53,18 @@ async def health() -> dict:
     return {"status": "ok", "service": "ctc-arch-ai-router"}
 
 
-def model_list(request: Request) -> dict:
+def _unauthorized() -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={"error": {"message": "Unauthorized", "type": "authentication_error"}},
+    )
+
+
+def model_list(request: Request) -> Response:
+    if not is_internal_request_authorized(request):
+        return _unauthorized()
     model_name = request.app.state.settings.public_model_name
-    return {
+    return JSONResponse(content={
         "object": "list",
         "data": [
             {
@@ -65,7 +74,7 @@ def model_list(request: Request) -> dict:
                 "owned_by": "ctc-arch",
             }
         ],
-    }
+    })
 
 
 app.add_api_route("/models", model_list, methods=["GET"])
@@ -479,6 +488,10 @@ app.add_api_route("/v1/artifacts/completions", artifact_completions, methods=["P
 async def chat_completions(request: Request) -> Response:
     started = time.perf_counter()
     request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    # Only trusted CTC ARCH services hold the internal key. This is what makes
+    # the X-OpenWebUI-User-* identity headers (attribution and budgets) trustworthy.
+    if not is_internal_request_authorized(request):
+        return _unauthorized()
     try:
         payload = await request.json()
     except ValueError:

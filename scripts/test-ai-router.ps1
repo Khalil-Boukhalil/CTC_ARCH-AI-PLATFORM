@@ -6,11 +6,11 @@ $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $projectRoot ".env"
 $keyLine = Get-Content -LiteralPath $envFile |
-    Where-Object { $_ -match '^LITELLM_MASTER_KEY=' } |
+    Where-Object { $_ -match '^CTC_INTERNAL_API_KEY=' } |
     Select-Object -First 1
 
 if (-not $keyLine) {
-    throw "LITELLM_MASTER_KEY was not found in .env"
+    throw "CTC_INTERNAL_API_KEY was not found in .env"
 }
 
 $testKey = $keyLine.Substring($keyLine.IndexOf("=") + 1)

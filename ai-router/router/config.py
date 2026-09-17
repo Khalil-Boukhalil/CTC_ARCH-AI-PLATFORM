@@ -41,6 +41,7 @@ class Settings:
     image_edit_max_bytes: int = 30 * 1024 * 1024
     artifact_model: str = "ctc-claude-opus"
     router_internal_api_key: str = ""
+    litellm_api_key: str = ""
     long_prompt_words: int = 100
     upstream_connect_timeout_seconds: float = 10.0
     upstream_response_timeout_seconds: float = 180.0
@@ -94,6 +95,7 @@ class Settings:
             ),
             artifact_model=os.getenv("ARTIFACT_MODEL", "ctc-claude-opus"),
             router_internal_api_key=os.getenv("ROUTER_INTERNAL_API_KEY", ""),
+            litellm_api_key=os.getenv("LITELLM_API_KEY", ""),
             long_prompt_words=int(os.getenv("LONG_PROMPT_WORDS", "100")),
             upstream_connect_timeout_seconds=float(
                 os.getenv("UPSTREAM_CONNECT_TIMEOUT_SECONDS", "10")

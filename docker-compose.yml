@@ -57,9 +57,9 @@ services:
       # Used for a new Open WebUI volume. Existing installations use the
       # one-time configure-openwebui-router.ps1 migration documented below.
       OPENAI_API_BASE_URL: http://ai-router:8000/v1
-      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       OPENAI_API_BASE_URLS: http://ai-router:8000/v1
-      OPENAI_API_KEYS: ${LITELLM_MASTER_KEY}
+      OPENAI_API_KEYS: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       ENABLE_OLLAMA_API: "false"
       ENABLE_IMAGE_GENERATION: "true"
       ENABLE_IMAGE_PROMPT_GENERATION: "false"
@@ -67,10 +67,10 @@ services:
       IMAGE_GENERATION_MODEL: ctc-openai-image
       IMAGE_SIZE: auto
       IMAGES_OPENAI_API_BASE_URL: http://ai-router:8000/v1
-      IMAGES_OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      IMAGES_OPENAI_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       ENABLE_FORWARD_USER_INFO_HEADERS: "true"
       CTC_AI_ROUTER_BASE_URL: http://ai-router:8000/v1
-      CTC_AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
+      CTC_AI_ROUTER_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       CTC_AUTO_MODEL_ID: ctc-arch-auto
       CTC_IMAGE_EDIT_MAX_INPUT_BYTES: "20971520"
       CTC_IMAGE_EDIT_MAX_OUTPUT_BYTES: "26214400"
@@ -78,7 +78,7 @@ services:
       # Artifact generation (Word / Excel / PowerPoint). Leave the URL empty to
       # disable the feature without rebuilding.
       CTC_ARTIFACT_SERVICE_BASE_URL: ${CTC_ARTIFACT_SERVICE_BASE_URL:-http://artifact-service:8100}
-      CTC_ARTIFACT_SERVICE_API_KEY: ${LITELLM_MASTER_KEY}
+      CTC_ARTIFACT_SERVICE_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       ENABLE_SIGNUP: "false"
       ENABLE_FOLLOW_UP_GENERATION: "false"
       HF_HUB_OFFLINE: "1"
@@ -116,7 +116,7 @@ services:
       OPENWEBUI_BASE_URL: http://open-webui:8080
       REDIS_URL: redis://redis:6379/0
       AI_ROUTER_BASE_URL: http://ai-router:8000/v1
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      CTC_INTERNAL_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       COLLABORATION_FILES_PATH: /data/collaboration-files
     volumes:
       - collaboration_files:/data/collaboration-files
@@ -143,7 +143,7 @@ services:
       OPENWEBUI_BASE_URL: http://open-webui:8080
       REDIS_URL: redis://redis:6379/0
       AI_ROUTER_BASE_URL: http://ai-router:8000/v1
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      CTC_INTERNAL_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
     healthcheck:
       test: ["CMD", "python", "-c", "import os,psycopg2,redis; psycopg2.connect(host=os.environ['POSTGRES_HOST'],dbname=os.environ['POSTGRES_DB'],user=os.environ['POSTGRES_USER'],password=os.environ['POSTGRES_PASSWORD'],connect_timeout=3).close(); redis.Redis.from_url(os.environ['REDIS_URL']).ping()"]
       interval: 15s
@@ -245,7 +245,10 @@ services:
       IMAGE_PROVIDER: openai
       IMAGE_EDIT_MAX_BYTES: "31457280"
       ARTIFACT_MODEL: ctc-claude-opus
-      ROUTER_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
+      # Callers authenticate with the internal service key; the router alone
+      # holds the LiteLLM credential.
+      ROUTER_INTERNAL_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
+      LITELLM_API_KEY: ${LITELLM_MASTER_KEY}
       LONG_PROMPT_WORDS: 100
       UPSTREAM_RESPONSE_TIMEOUT_SECONDS: 300
       INTELLIGENT_ROUTING_ENABLED: ${INTELLIGENT_ROUTING_ENABLED:-false}
@@ -280,8 +283,8 @@ services:
         condition: service_healthy
     environment:
       AI_ROUTER_BASE_URL: http://ai-router:8000/v1
-      AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
-      ARTIFACT_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
+      AI_ROUTER_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
+      ARTIFACT_INTERNAL_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
       ARTIFACT_MODEL: ctc-claude-opus
       ARTIFACT_MAX_BYTES: 15728640
       ARTIFACT_SPEC_REPAIR_ATTEMPTS: 1
