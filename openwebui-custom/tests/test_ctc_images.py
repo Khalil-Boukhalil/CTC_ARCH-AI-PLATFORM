@@ -161,6 +161,9 @@ async def test_edit_preserves_original_stores_new_file_and_sets_attribution(monk
     assert uploads[0]["id"] == "edited-new" and uploads[0]["content"] == PNG_1X1
     assert uploads[0]["user"] == "owner" and uploads[0]["process"] is False
     assert uploads[0]["metadata"]["ctc_image"]["source_file_id"] == "original"
+    multipart_fields = {headers.get("name") for headers, _, _ in session.calls[0]["data"]._fields}
+    assert multipart_fields == {"prompt", "image[]"}
+    assert "response_format" not in multipart_fields
     assert links == [("chat-1", "msg-1", ["edited-new"], "owner")]
     assert updates[-1][2]["workProductModel"] == "openai/gpt-image-test"
     assert any(event["type"] == "files" for event in events)

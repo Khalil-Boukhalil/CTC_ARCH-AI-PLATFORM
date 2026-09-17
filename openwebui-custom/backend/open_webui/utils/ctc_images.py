@@ -173,7 +173,6 @@ async def request_image_edit(
     source_content_type, _ = _validate_image(source, source_content_type, CTC_IMAGE_EDIT_MAX_INPUT_BYTES)
     form = aiohttp.FormData()
     form.add_field("prompt", prompt)
-    form.add_field("response_format", "b64_json")
     form.add_field("image[]", source, filename=os.path.basename(source_filename) or "source.png", content_type=source_content_type)
     session = await session_factory()
     async with session.post(
