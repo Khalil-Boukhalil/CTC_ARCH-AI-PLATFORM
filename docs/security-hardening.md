@@ -12,7 +12,7 @@ Branch `experiment/artifact-generation-v1`. Not merged to `main`.
 | 4 | Admin API published `/docs`, `/redoc` and `/openapi.json` through Caddy (unauthenticated description of the admin surface). | Low | Disabled unless `ADMIN_API_DOCS_ENABLED=true`. Verified 404 through Caddy. |
 | 5 | The LAN entry point `http://<host-ip>/` serves Open WebUI over plain HTTP (session tokens in cleartext on the LAN). | Medium | Not changed in Phase 1 (existing temporary LAN validation path). Replaced by trusted HTTPS in Phase 4; must be closed before the employee pilot. |
 
-## Verified without change (evidence: security acceptance suite, 112 checks)
+## Verified without change (evidence: security acceptance suite, 117 checks)
 
 `scripts/security/e2e/Run-SecurityE2E.ps1` starts a disposable stack from the real
 images (Open WebUI, AI Router, artifact-service, Admin API, PostgreSQL, Redis) with
@@ -35,7 +35,9 @@ ports on 127.0.0.1. It creates an admin and two employees and attacks the APIs d
   bytes reached the model in Bob's calls. Artifact Continuity resolves only
   `Files.get_file_by_id_and_user_id(id, user.id)`.
 - **Owner path still works:** Alice generates DOCX/XLSX/PPTX/image and edits her own
-  Word report in the same chat (continuity).
+  Word, Excel, PowerPoint and generated image in the same chats (continuity), and edits an
+  uploaded HEIC phone photo (the provider receives a normalized PNG/JPEG). This check
+  found a real defect: every PowerPoint edit failed (fixed, see commit `240511e`).
 - **Identity forging:** Alice sends `X-OpenWebUI-User-Id/Email` of Bob, a forged
   `x-litellm-call-id`, and body `user`/`metadata`/`litellm_metadata`/`api_base`/`fallbacks`
   → LiteLLM receives Alice's identity (set by Open WebUI from the session), no control
@@ -90,7 +92,11 @@ this isolation; PostgreSQL requires its password.
   git history, the built admin dashboard or the Open WebUI index/config/model responses.
 - No secret value and no `Authorization: Bearer` line in any container log.
 - `.env`, `.openwebui_secret_key`, `*.key`, `*.pem`, `backups/` are git-ignored.
-- Backups intentionally contain `.env` and the Caddy CA key (see Phase 2 notes).
+- Routine backups (format 4) exclude `.env`/signing key and blank credentials stored in
+  Open WebUI settings; they still contain the Caddy CA key. Two backups taken on
+  2026-09-17 before that change contain secrets: `2026-09-17_163345` (`config/.env`,
+  signing key) and `2026-09-17_163950` (internal key in `webui.db`); older backups
+  contain `.env` too. Treat them as secret material.
 - Administrators can see the router connection key in Open WebUI's admin connection
   settings; it is the internal key, which cannot call LiteLLM.
 
@@ -98,7 +104,7 @@ this isolation; PostgreSQL requires its password.
 
 - Create or rotate the internal key: `scripts/security/Set-CTCArchInternalServiceKey.ps1 [-Rotate]`
   (updates `.env`, Open WebUI's persisted `openai.api_keys` and
-  `image_generation.openai.api_key`, saves the previous values under `backups/`, and
+  `image_generation.openai.api_key`, records fingerprints of the previous values, and
   recreates ai-router, artifact-service, admin-api, collaboration-worker, open-webui).
 - `docker compose` refuses to start without `CTC_INTERNAL_API_KEY`.
 - Rotating the LiteLLM master key (`scripts/rotate-development-credentials.ps1`) now

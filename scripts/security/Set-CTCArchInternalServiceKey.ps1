@@ -13,8 +13,8 @@
   also updates the two persisted settings that point at the AI Router:
     openai.api_keys (the ai-router connection)
     image_generation.openai.api_key
-  The previous values are copied to a local file inside the backups/ folder
-  (git-ignored) before any change. No secret is printed.
+  Fingerprints of the previous values are written to a file inside the backups/ folder
+  (git-ignored) as SHA-256 fingerprints only. No secret is printed or stored.
 
 .PARAMETER Rotate
   Replace an existing CTC_INTERNAL_API_KEY. Without it, an existing key is reused.
@@ -69,8 +69,9 @@ try:
         "SELECT key, value FROM config WHERE key IN ('openai.api_base_urls','openai.api_keys',"
         "'image_generation.openai.api_base_url','image_generation.openai.api_key')"
     ).fetchall())
-    # Previous values go to stdout (captured into the git-ignored backup file only).
-    sys.stdout.write(json.dumps(rows))
+    # Only fingerprints of the previous values are reported (never the values).
+    import hashlib
+    sys.stdout.write(json.dumps({key: hashlib.sha256(value.encode()).hexdigest()[:16] for key, value in rows.items()}))
     urls = json.loads(rows.get("openai.api_base_urls", "[]"))
     if router_url not in urls:
         raise RuntimeError("The AI Router connection was not found in Open WebUI")
@@ -91,8 +92,8 @@ finally:
 '@
     $previous = $program | docker exec -i -e "CTC_NEW_KEY=$key" -e "CTC_ROUTER_URL=$routerUrl" open-webui python -
     if ($LASTEXITCODE -ne 0) { throw "Failed to update Open WebUI connection keys (nothing else was changed)." }
-    [IO.File]::WriteAllText((Join-Path $backupDir "previous-openwebui-connection-settings.json"), $previous)
-    Write-Output "Open WebUI router connection keys updated (previous values saved under backups/)."
+    [IO.File]::WriteAllText((Join-Path $backupDir "previous-openwebui-connection-fingerprints.json"), $previous)
+    Write-Output "Open WebUI router connection keys updated (fingerprints of previous values saved under backups/)."
 } else {
     Write-Output "open-webui is not running: a new Open WebUI volume will take the key from the environment."
 }
