@@ -30,6 +30,25 @@ def test_contextual_modification_intent(prompt, kind, expected):
     assert load_module().is_modification(prompt, kind) is expected
 
 
+@pytest.mark.parametrize(("prompt", "kind"), [
+    ("remove the part 2.2 as well", "docx"),
+    ("make it more realistic as well", "image"),
+    ("remove slide 4 as well", "pptx"),
+    ("increase the material costs too", "xlsx"),
+    ("change the title too", "docx"),
+    ("also update the date", "docx"),
+])
+def test_active_work_product_continues_natural_edit_sequence(prompt, kind):
+    assert load_module().is_modification(prompt, kind, active_work_product=True)
+
+
+@pytest.mark.parametrize("prompt", [
+    "What is the weather tomorrow?", "Make lunch", "Explain project management", "Thanks, that is all"
+])
+def test_active_work_product_does_not_capture_unrelated_followups(prompt):
+    assert not load_module().is_modification(prompt, "docx", active_work_product=True)
+
+
 def test_confirmation_requires_recent_modification_instruction():
     module = load_module()
     assert module.is_modification("Go ahead", "image", ["Change the windows to black"])
@@ -101,6 +120,33 @@ async def test_type_and_explicit_filename_resolve_among_multiple_artifacts(monke
     form["messages"][-1]["content"] = "Update BOQ.xlsx"
     active = await module.resolve_active_artifact(form, {}, types.SimpleNamespace(id="owner"))
     assert active["id"] == "sheet" and active["resolution"] == "explicit_filename"
+
+
+@pytest.mark.parametrize(("kind", "filename", "prompt"), [
+    ("docx", "AI_Platform_Progress_Report_v2.docx", "remove the part 2.2 as well"),
+    ("image", "edited-image_v2.png", "make it more realistic as well"),
+    ("pptx", "Presentation_v2.pptx", "remove slide 4 as well"),
+    ("xlsx", "Estimate_v2.xlsx", "increase the material costs too"),
+])
+@pytest.mark.asyncio
+async def test_successful_edit_followup_resolves_latest_version_and_triggers_edit(
+    monkeypatch, kind, filename, prompt
+):
+    module = load_module()
+    records = {("v1", "owner"): record("v1", filename.replace("_v2", "_v1"), 1, True),
+               ("v2", "owner"): record("v2", filename, 2, True)}
+    install_stubs(monkeypatch, records)
+    form = {"messages": [
+        {"role": "assistant", "files": [{"id": "v1"}]},
+        {"role": "assistant", "files": [{"id": "v2"}]},
+        {"role": "user", "content": prompt},
+    ]}
+    active = await module.resolve_active_artifact(form, {}, types.SimpleNamespace(id="owner"))
+    assert active["id"] == "v2" and active["artifact_type"] == kind
+    assert module.is_modification(
+        prompt, kind, active.get("previous_user_texts"),
+        active_work_product=active["active_work_product"],
+    )
 
 
 @pytest.mark.asyncio

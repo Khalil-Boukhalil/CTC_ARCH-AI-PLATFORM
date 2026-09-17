@@ -24,7 +24,8 @@ diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/m
 +        and active_artifact
 +        and active_artifact.get('artifact_type') == 'image'
 +        and ctc_continuity.is_modification(
-+            latest_prompt, 'image', active_artifact.get('previous_user_texts')
++            latest_prompt, 'image', active_artifact.get('previous_user_texts'),
++            active_work_product=active_artifact.get('active_work_product', False),
 +        )
 +    ):
 +        image_operation = 'image_editing'
@@ -41,7 +42,8 @@ diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/m
 +            and active_artifact
 +            and active_artifact.get('artifact_type') in {'docx', 'xlsx', 'pptx'}
 +            and ctc_continuity.is_modification(
-+                latest_prompt, active_artifact['artifact_type'], active_artifact.get('previous_user_texts')
++                latest_prompt, active_artifact['artifact_type'], active_artifact.get('previous_user_texts'),
++                active_work_product=active_artifact.get('active_work_product', False),
 +            )
 +        ):
 +            form_data = await ctc_artifacts.chat_artifact_edit_handler(

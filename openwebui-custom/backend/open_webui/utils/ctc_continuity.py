@@ -16,6 +16,11 @@ TYPE_TERMS = {
 ANALYSIS = re.compile(r"\b(describe|summari[sz]e|analy[sz]e|review|inspect|explain|identify|what (?:is|does)|read)\b", re.I)
 MUTATION = re.compile(r"\b(edit|update|change|modify|remove|delete|add|insert|replace|rewrite|revise|increase|decrease|adjust|apply|make|keep)\b", re.I)
 REFERENTIAL = re.compile(r"\b(it|that|this|again|previous|latest|same|those|file|version)\b", re.I)
+CONTINUATION = re.compile(r"\b(also|too)\b|\bas\s+well\b", re.I)
+ARTIFACT_TARGET = re.compile(
+    r"\b(part|title|introduction|date|table|heading|chapter|costs?|materials?|totals?|theme|layout)\b",
+    re.I,
+)
 CONFIRMATION = re.compile(r"^\s*(?:go ahead|apply that|do it|yes(?:,? please)?|proceed)\s*[.!]?\s*$", re.I)
 log = logging.getLogger(__name__)
 
@@ -64,14 +69,21 @@ def infer_type(prompt: str) -> str | None:
     return min(matches)[1] if matches else None
 
 
-def is_modification(prompt: str, kind: str, previous_user_texts: list[str] | None = None) -> bool:
+def is_modification(
+    prompt: str, kind: str, previous_user_texts: list[str] | None = None, *, active_work_product: bool = False
+) -> bool:
     text = " ".join((prompt or "").split())
     if not text or ANALYSIS.search(text): return False
     if CONFIRMATION.match(text):
         return any(MUTATION.search(previous) and not ANALYSIS.search(previous) for previous in (previous_user_texts or [])[-2:])
     if not MUTATION.search(text): return False
     explicit_type = infer_type(text)
-    return explicit_type in (None, kind) and (explicit_type == kind or REFERENTIAL.search(text) is not None)
+    if explicit_type not in (None, kind): return False
+    return bool(
+        explicit_type == kind
+        or REFERENTIAL.search(text)
+        or (active_work_product and (CONTINUATION.search(text) or ARTIFACT_TARGET.search(text)))
+    )
 
 
 async def resolve_active_artifact(form_data: dict, metadata: dict, user: Any) -> dict | None:
@@ -115,6 +127,7 @@ async def _resolve_active_artifact(form_data: dict, metadata: dict, user: Any) -
         if candidate["artifact_type"]:
             data = meta.get("data") if isinstance(meta.get("data"), dict) else {}
             candidate["generated"] = bool(data.get("ctc_artifact") or data.get("ctc_image"))
+            candidate["active_work_product"] = candidate["generated"] or priority == 0
             canonical.append(candidate); seen.add(record.id)
     if not canonical: return None
 
