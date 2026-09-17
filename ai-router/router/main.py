@@ -9,6 +9,15 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from .budget import (
+    KIND_ARTIFACT,
+    KIND_CHAT,
+    KIND_IMAGE_EDIT,
+    KIND_IMAGE_GENERATION,
+    Admission,
+    BudgetGuard,
+    blocked_response,
+)
 from .config import Settings
 from .decision_logging import log_artifact_request, log_decision, log_image_request
 from .executor import LiteLLMExecutor, UpstreamModelsFailed
@@ -30,8 +39,10 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     app.state.routing_service = RoutingService(settings)
     app.state.executor = LiteLLMExecutor(settings)
+    app.state.budget_guard = BudgetGuard.from_environment()
     yield
     await app.state.executor.close()
+    await app.state.budget_guard.close()
 
 
 app = FastAPI(title="CTC-ARCH AI Router", version="1.0.0", lifespan=lifespan)
@@ -106,6 +117,30 @@ async def modality(request: Request) -> Response:
 
 app.add_api_route("/modality", modality, methods=["POST"])
 app.add_api_route("/v1/modality", modality, methods=["POST"])
+
+
+async def _admit_paid_request(
+    request: Request, *, kind: str, models: tuple[str | None, ...], request_id: str
+) -> Admission:
+    """Budget admission before any paid provider call (see router/budget.py)."""
+    guard = getattr(request.app.state, "budget_guard", None)
+    if guard is None:
+        return Admission(allowed=True)
+    return await guard.admit(
+        headers=request.headers, kind=kind, models=models, request_id=request_id
+    )
+
+
+async def _complete_paid_request(
+    request: Request, admission: Admission, *, success: bool, cost_usd: float | None = None
+) -> None:
+    guard = getattr(request.app.state, "budget_guard", None)
+    if guard is not None:
+        await guard.complete(admission, success=success, cost_usd=cost_usd)
+
+
+def _call_id_kwargs(admission: Admission) -> dict:
+    return {"call_id": admission.call_id} if admission.call_id else {}
 
 
 def _decision_payload(decision) -> dict:
@@ -187,12 +222,19 @@ async def image_generations(request: Request) -> Response:
         )
 
     settings = request.app.state.settings
+    admission = await _admit_paid_request(
+        request, kind=KIND_IMAGE_GENERATION, models=(settings.image_model,), request_id=request_id
+    )
+    if not admission.allowed:
+        return blocked_response(admission)
     try:
         result = await request.app.state.executor.execute_image(
             payload=payload,
             incoming_headers=dict(request.headers),
+            **_call_id_kwargs(admission),
         )
     except (httpx.TimeoutException, httpx.RequestError) as error:
+        await _complete_paid_request(request, admission, success=False)
         # Network failures are normalized; provider HTTP errors are returned below.
         log_image_request(
             request_id=request_id,
@@ -224,6 +266,9 @@ async def image_generations(request: Request) -> Response:
     body = result.response.content
     status_code = result.response.status_code
     await result.response.aclose()
+    await _complete_paid_request(
+        request, admission, success=200 <= status_code < 300, cost_usd=response_cost
+    )
     log_image_request(
         request_id=request_id,
         user_id=request.headers.get("x-openwebui-user-id"),
@@ -296,13 +341,20 @@ async def image_edits(request: Request) -> Response:
     if not body or len(body) > settings.image_edit_max_bytes:
         return JSONResponse(status_code=413, content={"error": {"message": "Image edit payload is empty or too large"}})
 
+    admission = await _admit_paid_request(
+        request, kind=KIND_IMAGE_EDIT, models=(settings.image_model,), request_id=request_id
+    )
+    if not admission.allowed:
+        return blocked_response(admission)
     try:
         result = await request.app.state.executor.execute_image_edit(
             multipart_body=body,
             content_type=content_type,
             incoming_headers=dict(request.headers),
+            **_call_id_kwargs(admission),
         )
     except (httpx.TimeoutException, httpx.RequestError) as error:
+        await _complete_paid_request(request, admission, success=False)
         log_image_request(
             request_id=request_id,
             user_id=request.headers.get("x-openwebui-user-id"),
@@ -334,6 +386,9 @@ async def image_edits(request: Request) -> Response:
     response_body = result.response.content
     status_code = result.response.status_code
     await result.response.aclose()
+    await _complete_paid_request(
+        request, admission, success=200 <= status_code < 300, cost_usd=response_cost
+    )
     log_image_request(
         request_id=request_id,
         user_id=request.headers.get("x-openwebui-user-id"),
@@ -367,9 +422,18 @@ async def artifact_completions(request: Request) -> Response:
         return JSONResponse(status_code=400, content={"error": {"message": "Request body must be valid JSON"}})
     if not isinstance(payload.get("messages"), list) or payload.get("stream") is True:
         return JSONResponse(status_code=400, content={"error": {"message": "messages must be a list and stream must be false"}})
+    admission = await _admit_paid_request(
+        request, kind=KIND_ARTIFACT, models=(request.app.state.settings.artifact_model,),
+        request_id=request_id,
+    )
+    if not admission.allowed:
+        return blocked_response(admission)
     try:
-        result = await request.app.state.executor.execute_artifact(payload=payload, incoming_headers=dict(request.headers))
+        result = await request.app.state.executor.execute_artifact(
+            payload=payload, incoming_headers=dict(request.headers), **_call_id_kwargs(admission)
+        )
     except (httpx.TimeoutException, httpx.RequestError) as error:
+        await _complete_paid_request(request, admission, success=False)
         log_artifact_request(request_id=request_id, user_id=request.headers.get("x-openwebui-user-id"),
                              model=request.app.state.settings.artifact_model, success=False, status_code=502,
                              latency_ms=(time.perf_counter() - started) * 1000)
@@ -396,6 +460,9 @@ async def artifact_completions(request: Request) -> Response:
     display_name = request.app.state.settings.model_display_name(result.final_model)
     body = add_model_metadata(raw_body, display_name) if 200 <= status_code < 300 else raw_body
     await result.response.aclose()
+    await _complete_paid_request(
+        request, admission, success=200 <= status_code < 300, cost_usd=cost_usd
+    )
     log_artifact_request(request_id=request_id, user_id=request.headers.get("x-openwebui-user-id"),
                          model=result.final_model, success=200 <= status_code < 300, status_code=status_code,
                          latency_ms=(time.perf_counter() - started) * 1000,
@@ -437,14 +504,26 @@ async def chat_completions(request: Request) -> Response:
             status_code=400,
             content={"error": {"message": str(error), "type": "modality_error"}},
         )
+    # Router V2 has already decided; the budget can only allow or block that
+    # decision. One admission covers the selected model and its fallback.
+    admission = await _admit_paid_request(
+        request,
+        kind=KIND_CHAT,
+        models=(decision.selected_model, decision.fallback_model),
+        request_id=request_id,
+    )
+    if not admission.allowed:
+        return blocked_response(admission)
     try:
         result = await request.app.state.executor.execute(
             payload=payload,
             incoming_headers=dict(request.headers),
             decision=decision,
             request_id=request_id,
+            **_call_id_kwargs(admission),
         )
     except UpstreamModelsFailed as error:
+        await _complete_paid_request(request, admission, success=False)
         log_decision(
             request_id=request_id,
             decision=decision,
@@ -486,6 +565,9 @@ async def chat_completions(request: Request) -> Response:
                 raise
             finally:
                 await result.response.aclose()
+                # Streaming cost arrives later via LiteLLM's spend row; the hold
+                # keeps counting until that row links to this call id.
+                await _complete_paid_request(request, admission, success=success)
                 log_decision(
                     request_id=request_id,
                     decision=decision,
@@ -521,6 +603,7 @@ async def chat_completions(request: Request) -> Response:
     provider = result.response.headers.get("x-litellm-provider")
     body = add_model_metadata(raw_body, display_name)
     await result.response.aclose()
+    await _complete_paid_request(request, admission, success=True, cost_usd=cost_usd)
     log_decision(
         request_id=request_id,
         decision=decision,

@@ -196,3 +196,60 @@ def test_extract_json_object_tolerates_fences_and_prose():
         extract_json_object("no json here")
     with pytest.raises(ValueError):
         extract_json_object("[1,2]")
+
+
+BUDGET_BLOCK = {"error": {"message": "Your monthly AI budget has been reached. Contact an administrator if additional usage is required.",
+                          "type": "ctc_budget_exceeded", "code": "user_limit"}}
+
+
+def budget_blocking_router():
+    calls = []
+
+    async def blocked(request):
+        calls.append(request)
+        return httpx.Response(402, json=BUDGET_BLOCK)
+
+    return calls, httpx.AsyncClient(transport=httpx.MockTransport(blocked))
+
+
+@pytest.mark.asyncio
+async def test_docx_generation_budget_block_is_passed_through_without_repair_retries(client):
+    http, settings = client
+    calls, mock = budget_blocking_router()
+    app.state.spec_client = RouterSpecClient(settings, client=mock)
+    response = await http.post("/v1/artifacts/generate", json={"artifact_type": "docx", "messages": [{"role": "user", "content": "Create a Word report"}]},
+                               headers={"Authorization": f"Bearer {KEY}", "X-OpenWebUI-User-Id": "emp-1"})
+    assert response.status_code == 402
+    assert response.json() == BUDGET_BLOCK
+    assert len(calls) == 1  # no repair attempt after a budget block
+
+
+@pytest.mark.asyncio
+async def test_office_edit_budget_block_is_passed_through(client):
+    http, settings = client
+    from openpyxl import Workbook
+    workbook = Workbook(); workbook.active.append(["Item", "Rate"])
+    buffer = io.BytesIO(); workbook.save(buffer)
+    calls, mock = budget_blocking_router()
+    app.state.spec_client = RouterSpecClient(settings, client=mock)
+    response = await http.post(
+        "/v1/artifacts/edit",
+        json={"artifact_type": "xlsx", "messages": [{"role": "user", "content": "Increase the rates by 5%"}],
+              "source_base64": base64.b64encode(buffer.getvalue()).decode(), "source_filename": "BOQ_v1.xlsx", "version": 2},
+        headers={"Authorization": f"Bearer {KEY}", "X-OpenWebUI-User-Id": "emp-1"},
+    )
+    assert response.status_code == 402 and response.json()["error"]["type"] == "ctc_budget_exceeded"
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_non_budget_402_is_still_a_generic_upstream_error(client):
+    http, settings = client
+
+    async def other(request):
+        return httpx.Response(402, json={"error": {"message": "provider billing detail", "type": "insufficient_quota"}})
+
+    app.state.spec_client = RouterSpecClient(settings, client=httpx.AsyncClient(transport=httpx.MockTransport(other)))
+    response = await http.post("/v1/artifacts/generate", json={"artifact_type": "docx", "messages": [{"role": "user", "content": "Create a Word report"}]},
+                               headers={"Authorization": f"Bearer {KEY}"})
+    assert response.status_code == 502 and "billing" not in response.text

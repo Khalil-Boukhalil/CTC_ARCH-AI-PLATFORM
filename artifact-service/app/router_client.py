@@ -39,6 +39,20 @@ class RouterUnavailable(Exception):
     pass
 
 
+class BudgetBlocked(RouterUnavailable):
+    """The AI Router refused the paid call because a budget limit applies.
+
+    Carries the router's employee-safe error body so the block is reported as a
+    budget decision instead of a generic upstream failure, and so the repair
+    loop never retries it.
+    """
+
+    def __init__(self, status_code: int, body: dict):
+        super().__init__(f"router budget block HTTP {status_code}")
+        self.status_code = status_code
+        self.body = body
+
+
 @dataclass
 class SpecResult:
     envelope: SpecEnvelope
@@ -126,6 +140,16 @@ class RouterSpecClient:
             response = await self.client.post(f"{self.settings.router_base_url}/artifacts/completions", json=payload, headers=headers)
         except httpx.HTTPError as error:
             raise RouterUnavailable(type(error).__name__) from error
+        if response.status_code in (402, 503):
+            try:
+                error_body = response.json()
+            except ValueError:
+                error_body = None
+            error = error_body.get("error") if isinstance(error_body, dict) else None
+            if isinstance(error, dict) and str(error.get("type", "")).startswith("ctc_budget_"):
+                raise BudgetBlocked(response.status_code, {"error": {
+                    "message": error.get("message"), "type": error.get("type"), "code": error.get("code"),
+                }})
         if response.status_code >= 400:
             raise RouterUnavailable(f"router returned HTTP {response.status_code}")
         body = response.json()

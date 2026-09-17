@@ -234,6 +234,8 @@ services:
     depends_on:
       litellm:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
       LITELLM_BASE_URL: http://litellm:4000/v1
       PUBLIC_MODEL_NAME: ctc-arch-auto
@@ -250,6 +252,15 @@ services:
       INTELLIGENT_ROUTING_VERSION: ${INTELLIGENT_ROUTING_VERSION:-v1}
       IMAGE_PROMPTS_IN_CHAT: ${IMAGE_PROMPTS_IN_CHAT:-text}
       ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED: ${ARTIFACT_SPECIALIST_EXPERIMENT_ENABLED:-false}
+      # AI cost budgets (see docs/cost-budgets-v1.md). Enforcement reads the
+      # ctc_budget schema created by the admin-api migration and LiteLLM spend logs.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BUDGET_ENFORCEMENT_ENABLED: ${BUDGET_ENFORCEMENT_ENABLED:-true}
+      BUDGET_FAIL_OPEN: ${BUDGET_FAIL_OPEN:-false}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s

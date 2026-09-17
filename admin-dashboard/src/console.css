@@ -1411,3 +1411,240 @@ a {
 		display: inline-flex;
 	}
 }
+
+/* ---- AI Costs & Limits ---------------------------------------------------- */
+
+.budget-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+	padding: 0 8px;
+	border-radius: var(--ctc-r-sm);
+	border: 1px solid var(--ctc-line);
+	background: var(--ctc-surface-2);
+	color: var(--ctc-text-2);
+	font-size: var(--ctc-fs-xs);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.budget-status::before {
+	content: '';
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--ctc-text-4);
+}
+
+.budget-status[data-status='normal'] {
+	background: var(--ctc-positive-tint);
+	border-color: transparent;
+	color: var(--ctc-positive);
+}
+.budget-status[data-status='normal']::before {
+	background: var(--ctc-positive);
+}
+.budget-status[data-status='warning'] {
+	background: var(--ctc-warning-tint);
+	border-color: transparent;
+	color: var(--ctc-warning);
+}
+.budget-status[data-status='warning']::before {
+	background: var(--ctc-warning);
+}
+.budget-status[data-status='blocked'],
+.budget-status[data-status='disabled'] {
+	background: var(--ctc-danger-tint);
+	border-color: transparent;
+	color: var(--ctc-danger);
+}
+.budget-status[data-status='blocked']::before,
+.budget-status[data-status='disabled']::before {
+	background: var(--ctc-danger);
+}
+
+.budget-meter {
+	display: block;
+	width: 100%;
+	min-width: 80px;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--ctc-surface-3);
+	overflow: hidden;
+}
+
+.budget-meter-fill {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	background: var(--ctc-positive);
+}
+.budget-meter-fill[data-status='warning'] {
+	background: var(--ctc-warning);
+}
+.budget-meter-fill[data-status='blocked'],
+.budget-meter-fill[data-status='disabled'] {
+	background: var(--ctc-danger);
+}
+.budget-meter-fill[data-status='unlimited'] {
+	background: var(--ctc-line-strong);
+}
+
+.budget-summary {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.budget-summary-value {
+	display: block;
+	font-size: 22px;
+	font-weight: 600;
+	color: var(--ctc-text);
+	font-variant-numeric: tabular-nums;
+}
+
+.budget-summary-side {
+	text-align: right;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.budget-summary-label {
+	display: block;
+	font-size: var(--ctc-fs-xs);
+	font-weight: 400;
+	color: var(--ctc-text-3);
+}
+
+.budget-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 10px;
+	margin-top: 16px;
+}
+
+.budget-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin-top: 16px;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.field--inline {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+}
+
+.field-label {
+	font-size: var(--ctc-fs-xs);
+	font-weight: 600;
+	color: var(--ctc-text-2);
+}
+
+.field-input {
+	height: 32px;
+	min-width: 140px;
+	padding: 0 10px;
+	border-radius: var(--ctc-r);
+	border: 1px solid var(--ctc-line-strong);
+	background: var(--ctc-surface);
+	color: var(--ctc-text);
+	font: inherit;
+	font-size: var(--ctc-fs);
+	font-variant-numeric: tabular-nums;
+}
+
+.field-input:focus-visible {
+	outline: 2px solid var(--ctc-accent);
+	outline-offset: 1px;
+}
+
+.field-hint {
+	margin: 6px 0 0;
+	font-size: var(--ctc-fs-xs);
+	color: var(--ctc-text-3);
+}
+
+.field-error {
+	margin: 8px 0 0;
+	font-size: var(--ctc-fs-sm);
+	color: var(--ctc-danger);
+}
+
+.notice--error {
+	border-color: var(--ctc-danger);
+	background: var(--ctc-danger-tint);
+	color: var(--ctc-text);
+}
+
+.btn-sm {
+	height: 28px;
+	padding: 0 10px;
+	font-size: var(--ctc-fs-sm);
+}
+
+.btn-danger {
+	color: var(--ctc-danger);
+}
+
+.link-btn {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ctc-accent-text);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.cell-note {
+	display: block;
+	font-size: var(--ctc-fs-xs);
+	color: var(--ctc-text-3);
+}
+
+.usage-cell {
+	min-width: 120px;
+}
+
+.usage-percent {
+	display: block;
+	margin-bottom: 4px;
+	font-variant-numeric: tabular-nums;
+}
+
+.editor-row > td {
+	background: var(--ctc-surface-2);
+}
+
+.employee-editor .budget-form {
+	margin-top: 4px;
+}
+
+.employee-editor-detail {
+	margin-top: 14px;
+}
+
+.employee-editor-detail table {
+	margin-top: 8px;
+}
+
+.costs-toolbar {
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-bottom: 16px;
+}

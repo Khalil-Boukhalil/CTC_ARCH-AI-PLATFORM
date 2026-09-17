@@ -31,7 +31,7 @@ from .config import Settings
 from .editing import apply_edit, inspect_artifact
 from .filenames import build_filename, build_versioned_filename, is_safe_filename
 from .intent import detect_artifact_intent
-from .router_client import RouterSpecClient, RouterUnavailable, SpecificationError
+from .router_client import BudgetBlocked, RouterSpecClient, RouterUnavailable, SpecificationError
 from .schema import ARTIFACT_TYPES, CONTENT_TYPES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -131,6 +131,9 @@ async def artifact_generate(request: Request):
                                    "attempts": error.attempts, "errors": error.last_errors[:600]}))
         return JSONResponse(status_code=422, content={"error": {"message": "The model did not return a valid artifact specification",
                                                                 "type": "invalid_specification", "attempts": error.attempts}})
+    except BudgetBlocked as error:
+        logger.warning(json.dumps({"event": "artifact_budget_blocked", "request_id": request_id}))
+        return JSONResponse(status_code=error.status_code, content=error.body)
     except RouterUnavailable as error:
         logger.warning(json.dumps({"event": "artifact_router_unavailable", "request_id": request_id, "error": str(error)}))
         return JSONResponse(status_code=502, content={"error": {"message": "AI Router unavailable", "type": "upstream_error"}})
@@ -213,6 +216,8 @@ async def artifact_edit(request: Request):
     except SpecificationError as error:
         return JSONResponse(status_code=422, content={"error": {"message": "The model did not return a valid edit plan",
                                                                  "type": "invalid_edit_plan", "attempts": error.attempts}})
+    except BudgetBlocked as error:
+        return JSONResponse(status_code=error.status_code, content=error.body)
     except RouterUnavailable:
         return JSONResponse(status_code=502, content={"error": {"message": "AI Router unavailable", "type": "upstream_error"}})
     except Exception as error:

@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 
-COPY main.py auth.py database.py analytics.py collaboration.py collaboration_jobs.py collaboration_v3.py ./
+COPY main.py auth.py database.py analytics.py costs.py collaboration.py collaboration_jobs.py collaboration_v3.py ./
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY tests ./tests

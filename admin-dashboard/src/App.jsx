@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import CollaborationSection from "./components/CollaborationSection";
+import CostsSection from "./components/CostsSection";
 import EmployeeModelChart from "./components/EmployeeModelChart";
 import EmployeeTable from "./components/EmployeeTable";
 import MeterList from "./components/MeterList";
@@ -29,6 +30,8 @@ const ICONS = {
   overview: "M3.75 5.25h6v6h-6zm10.5 0h6v3.75h-6zm0 7.5h6v6h-6zm-10.5 2.25h6v3.75h-6z",
   employees:
     "M15 7.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm4.5 12v-.75a4.5 4.5 0 0 0-4.5-4.5h-6a4.5 4.5 0 0 0-4.5 4.5v.75",
+  costs:
+    "M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
   models:
     "M6 18.75a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zm12-9a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zM8.25 16.5h6a3 3 0 0 0 0-6h-4.5a3 3 0 0 1 0-6h6",
   collaboration:
@@ -55,6 +58,7 @@ function Icon({ name, size = 16 }) {
 const SECTIONS = [
   { id: "overview", label: "Overview", icon: "overview", blurb: "The state of the AI platform at a glance." },
   { id: "employees", label: "Employees", icon: "employees", blurb: "Who is using CTC ARCH AI and how much." },
+  { id: "costs", label: "AI Costs & Limits", icon: "costs", blurb: "Monthly spend, company and employee budgets, blocked requests and audit." },
   { id: "models", label: "Models & providers", icon: "models", blurb: "Which models answered, where they ran, and what it cost." },
   { id: "collaboration", label: "Collaboration", icon: "collaboration", blurb: "Shared projects, shared chats and shared AI use." },
   { id: "system", label: "System", icon: "system", blurb: "What this console can observe about the platform." },
@@ -387,17 +391,14 @@ export default function App() {
                     </article>
                   </div>
 
-                  <div className="console-grid console-grid--two">
-                    <Unavailable
-                      title="Usage trends over time"
-                      reason="The usage endpoints return lifetime totals only. No timestamp is included in the aggregates, so daily, weekly or month-to-date trends cannot be charted."
-                      requires="A time-bucketed aggregate over the LiteLLM spend logs."
-                    />
-                    <Unavailable
-                      title="Budgets and quotas"
-                      reason="Per-employee and per-team spending limits are not implemented in the backend, so no quota controls are shown. Displaying them would imply enforcement that does not exist."
-                      requires="Quota storage plus enforcement in the AI Router before any UI is added."
-                    />
+                  <div className="notice notice--info">
+                    <span>
+                      Monthly spend trends, company and employee budgets, blocked requests and the budget audit log are in{" "}
+                      <button type="button" className="link-btn" onClick={() => setSection("costs")}>
+                        AI Costs &amp; Limits
+                      </button>
+                      . Budgets are enforced by the AI Router before every paid call. The figures above are lifetime totals.
+                    </span>
                   </div>
                 </>
               ) : null}
@@ -482,6 +483,8 @@ export default function App() {
                   </div>
                 </>
               ) : null}
+
+              {section === "costs" ? <CostsSection refreshToken={lastUpdated?.getTime()} /> : null}
 
               {section === "collaboration" ? (
                 <CollaborationSection collaboration={data.collaboration} error={data.collaborationError} />

@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from analytics import build_model_usage
 from auth import require_admin_user
 from collaboration import router as collaboration_router
+from costs import router as costs_router
 from collaboration_v3 import admin_router as collaboration_admin_router, router as collaboration_v3_router
 from database import get_model_usage_rows, get_openwebui_users, get_usage_by_user
 
@@ -83,3 +84,4 @@ app.include_router(admin_router)
 app.include_router(collaboration_router)
 app.include_router(collaboration_v3_router)
 app.include_router(collaboration_admin_router)
+app.include_router(costs_router)

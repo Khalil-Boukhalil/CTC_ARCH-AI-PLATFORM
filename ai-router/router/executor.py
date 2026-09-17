@@ -39,6 +39,21 @@ class UpstreamModelsFailed(Exception):
     pass
 
 
+def _with_call_id(
+    headers: dict[str, str], call_id: str | None, attempt: int | None = None
+) -> dict[str, str]:
+    """Tag the LiteLLM call with the budget hold id so its spend row links back.
+
+    Fallback attempts get distinct suffixes because LiteLLM keys some spend rows
+    by call id. Callers can never inject this header: it is not forwarded.
+    """
+    if not call_id:
+        return headers
+    tagged = dict(headers)
+    tagged["x-litellm-call-id"] = call_id if attempt is None else f"{call_id}.{attempt}"
+    return tagged
+
+
 class LiteLLMExecutor:
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None):
         self.settings = settings
@@ -61,6 +76,7 @@ class LiteLLMExecutor:
         incoming_headers: dict[str, str],
         decision: RoutingDecision,
         request_id: str,
+        call_id: str | None = None,
     ) -> ExecutionResult:
         candidates = (decision.selected_model, decision.fallback_model)
         last_error = "unknown upstream error"
@@ -78,7 +94,7 @@ class LiteLLMExecutor:
                 request = self.client.build_request(
                     "POST",
                     f"{self.settings.litellm_base_url}/chat/completions",
-                    headers=headers,
+                    headers=_with_call_id(headers, call_id, attempt),
                     json=request_payload,
                 )
                 response = await self.client.send(request, stream=is_streaming)
@@ -108,6 +124,7 @@ class LiteLLMExecutor:
         *,
         payload: dict,
         incoming_headers: dict[str, str],
+        call_id: str | None = None,
     ) -> ImageExecutionResult:
         """Proxy an image request through LiteLLM using the trusted alias.
 
@@ -124,7 +141,7 @@ class LiteLLMExecutor:
         request = self.client.build_request(
             "POST",
             f"{self.settings.litellm_base_url}/images/generations",
-            headers=headers,
+            headers=_with_call_id(headers, call_id),
             json=request_payload,
         )
         response = await self.client.send(request)
@@ -139,6 +156,7 @@ class LiteLLMExecutor:
         multipart_body: bytes,
         content_type: str,
         incoming_headers: dict[str, str],
+        call_id: str | None = None,
     ) -> ImageExecutionResult:
         """Proxy a multipart image edit while forcing the trusted alias.
 
@@ -152,6 +170,7 @@ class LiteLLMExecutor:
             if key.lower() in FORWARDED_HEADERS and key.lower() != "content-type"
         }
         headers["content-type"] = content_type
+        headers = _with_call_id(headers, call_id)
         request = self.client.build_request(
             "POST",
             f"{self.settings.litellm_base_url}/images/edits",
@@ -170,6 +189,7 @@ class LiteLLMExecutor:
         *,
         payload: dict,
         incoming_headers: dict[str, str],
+        call_id: str | None = None,
     ) -> ExecutionResult:
         """Execute a trusted artifact-planning request with the configured specialist.
 
@@ -186,7 +206,7 @@ class LiteLLMExecutor:
         }
         request = self.client.build_request(
             "POST", f"{self.settings.litellm_base_url}/chat/completions",
-            headers=headers, json=request_payload,
+            headers=_with_call_id(headers, call_id), json=request_payload,
         )
         response = await self.client.send(request)
         return ExecutionResult(response=response, final_model=self.settings.artifact_model, fallback_used=False)

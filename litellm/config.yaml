@@ -107,3 +107,17 @@ model_list:
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
+  # Keep spend/token/model metadata, but never persist prompt or response bodies.
+  store_prompts_in_spend_logs: false
+  # Attribute every spend row to the Open WebUI user the AI Router forwards.
+  # This block existed in the original platform config and was lost in the
+  # 2026-09-16 checkpoint commit, which made all later spend default_user_id.
+  # Per-employee budgets depend on it.
+  user_header_mappings:
+    - header_name: X-OpenWebUI-User-Id
+      litellm_user_role: internal_user
+    - header_name: X-OpenWebUI-User-Email
+      litellm_user_role: customer
+
+litellm_settings:
+  turn_off_message_logging: true

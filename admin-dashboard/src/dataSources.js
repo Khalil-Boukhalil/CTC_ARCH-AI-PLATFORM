@@ -152,3 +152,60 @@ export function buildEmployeeRows(users, modelUsageUsers) {
     };
   });
 }
+
+/* ---- AI Costs & Limits ------------------------------------------------------------
+ * Reads and admin-only mutations for /admin/costs. The Admin API re-checks the
+ * administrator role on every call and audits every change; the AI Router is
+ * the only place budgets are enforced.
+ */
+
+async function costsRequest(path, { method = "GET", body } = {}) {
+  const response = await fetch(`${adminApiUrl}/admin/costs${path}`, {
+    method,
+    credentials: "include",
+    headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(payload.detail)
+      ? payload.detail.map((item) => item.msg).join("; ")
+      : payload.detail;
+    const error = new Error(detail || `Costs API returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+export function loadCostOverview(month) {
+  return costsRequest(`/overview${month ? `?month=${encodeURIComponent(month)}` : ""}`);
+}
+
+export function loadUserCostDetail(userId, month) {
+  return costsRequest(`/users/${encodeURIComponent(userId)}${month ? `?month=${encodeURIComponent(month)}` : ""}`);
+}
+
+export function loadBlockedRequests(limit = 50) {
+  return costsRequest(`/blocked?limit=${limit}`);
+}
+
+export function loadBudgetAudit(limit = 100) {
+  return costsRequest(`/audit?limit=${limit}`);
+}
+
+export function updateBudgetSettings(changes) {
+  return costsRequest("/settings", { method: "PUT", body: changes });
+}
+
+export function updateGlobalBudget(changes) {
+  return costsRequest("/global", { method: "PUT", body: changes });
+}
+
+export function updateUserBudget(userId, changes) {
+  return costsRequest(`/users/${encodeURIComponent(userId)}`, { method: "PUT", body: changes });
+}
+
+export function resetUserBudget(userId) {
+  return costsRequest(`/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
+}
