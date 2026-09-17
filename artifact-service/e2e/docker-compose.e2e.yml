@@ -14,7 +14,7 @@ services:
       retries: 10
 
   artifact-service:
-    image: ctc-arch/artifact-service:1.0
+    image: ${ARTIFACT_E2E_SERVICE_IMAGE:-ctc-arch/artifact-service:1.0}
     container_name: ctc-e2e-artifact-service
     depends_on:
       stub-router:
@@ -23,7 +23,7 @@ services:
       AI_ROUTER_BASE_URL: http://stub-router:8000/v1
       AI_ROUTER_API_KEY: e2e-internal-key
       ARTIFACT_INTERNAL_API_KEY: e2e-internal-key
-      CTC_AUTO_MODEL_ID: ctc-arch-auto
+      ARTIFACT_MODEL: ctc-claude-opus
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
       interval: 5s
@@ -31,7 +31,7 @@ services:
       retries: 10
 
   open-webui:
-    image: ctc-arch/open-webui:artifact-v1
+    image: ${ARTIFACT_E2E_WEBUI_IMAGE:-ctc-arch/open-webui:artifact-v1}
     container_name: ctc-e2e-open-webui
     depends_on:
       stub-router:
@@ -51,7 +51,7 @@ services:
       ENABLE_IMAGE_GENERATION: "true"
       ENABLE_IMAGE_PROMPT_GENERATION: "false"
       IMAGE_GENERATION_ENGINE: openai
-      IMAGE_GENERATION_MODEL: gpt-image-1.5
+      IMAGE_GENERATION_MODEL: ctc-openai-image
       IMAGE_SIZE: auto
       IMAGES_OPENAI_API_BASE_URL: http://stub-router:8000/v1
       IMAGES_OPENAI_API_KEY: e2e-internal-key

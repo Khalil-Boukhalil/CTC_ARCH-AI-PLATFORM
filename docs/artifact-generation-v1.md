@@ -76,15 +76,15 @@ Invalid output triggers one repair round (the validation errors are sent back to
 
 ## 5. Rendering
 
-- **DOCX** (`python-docx`): Calibri base style, brand-coloured headings, title/subtitle/author/date block, bullet and numbered lists, `Light Grid Accent 1` tables with bold headers and right-aligned numbers, captions, page breaks, core properties.
-- **XLSX** (`openpyxl`): header row styled and frozen, per-column number formats (`#,##0`, `#,##0.00`, `0.0%`, `yyyy-mm-dd`, `@`), explicit or auto column widths, cell formulas written as formulas, totals row with `=SUM(F2:F4)`-style formulas, Excel table objects (`TableStyleMedium2`), multiple sheets, borders.
-- **PPTX** (`python-pptx`): 16:9, title/section/bullet/table layouts, font sizes adapted to bullet count, speaker notes, styled table headers with striped rows, captions.
+- **DOCX** (`python-docx`): Aptos typography, optional cover metadata, black heading hierarchy, controlled spacing and margins, headers/footers/page numbers, bullet and numbered lists, repeating professional table headers with light borders and striped rows, captions, page breaks, and core properties.
+- **XLSX** (`openpyxl`): optional workbook/sheet title areas, styled and frozen headers, typed currency/number/percentage/date formats, explicit or measured column widths, formulas, totals, conditional formats, Excel table objects, multiple sheets, filters, and print settings.
+- **PPTX** (`python-pptx`): 16:9 semantic title, section, bullet, two-column, comparison, metrics, table, and conclusion layouts with bounded text, speaker notes, slide numbering, and overflow-aware sizing.
 
 Every generated file is re-opened by the corresponding library in tests and passes a zip integrity check.
 
 ## 6. Storage and download
 
-Files are stored exactly like uploads and generated images: `upload_file_handler(process=False)` writes to Open WebUI's storage (`/app/backend/data/uploads`, `open-webui` volume), creates the `file` row with `user_id` = requesting user and `meta.data.ctc_artifact` (type, planning model, summary, attempts), and `Chats.insert_chat_files` links it to the chat and message. The message receives a `files` entry `{type: "file", id, name, url: /api/v1/files/{id}/content, size, content_type}`, rendered by the existing `FileItem` component (click → modal → download). Download requires a verified session and passes only for the owner, an admin, or an explicit share (`get_file_content_by_id`); other users receive 404 and anonymous clients are refused.
+Files are stored exactly like uploads and generated images: `upload_file_handler(process=False)` writes to Open WebUI's storage (`/app/backend/data/uploads`, `open-webui` volume), creates the `file` row with `user_id` = requesting user and `meta.data.ctc_artifact` (type, planning model, summary, attempts), and `Chats.insert_chat_files` links it to the chat and message. The message receives a `files` entry `{type: "file", id, name, url: /api/v1/files/{id}/content, size, content_type, meta.ctc_artifact}`. The existing `FileItem` still opens its preview, while a CTC-owned button performs a direct native authenticated download. Download requires a verified session and passes only for the owner, an admin, or an explicit share (`get_file_content_by_id`); other users receive 404 and anonymous clients are refused.
 
 ## 7. Security model
 
@@ -97,31 +97,52 @@ Files are stored exactly like uploads and generated images: `upload_file_handler
 
 ## 8. Router V2 integration and attribution
 
-No new category or modality was added. The planning call is an ordinary `ctc-arch-auto` chat completion; Router V2 classifies the user's message (typically `excel_data`, `document_generation`, `professional_writing`…) and selects the model from evidence, exactly as for any chat. The planning system prompt is added by the service and does not influence classification (the router reads the latest user message). Model attribution: the file's planning model is recorded in the file metadata and passed to the narration context; the assistant message itself is attributed by the existing mechanism to the model that produced the narration (the follow-up completion), including fallback. Both calls flow through LiteLLM, so usage and cost tracking are unchanged; file rendering creates no usage record.
+No new category or modality was added. Explicit artifact planning uses the
+internal, bearer-authenticated `/v1/artifacts/completions` endpoint and the
+configured `ARTIFACT_MODEL`; normal chat and the short narration after file
+attachment continue through Router V2. The file's planning model is recorded
+in file metadata and passed to the narration context. The assistant message is
+attributed by the existing final-execution mechanism to the model that produced
+the narration, including fallback. Both model calls flow through LiteLLM, so
+usage and cost tracking remain centralized; file rendering creates no usage
+record.
 
 ## 9. Docker
 
-New service `artifact-service` (`ctc-arch/artifact-service:1.0`, `python:3.12-slim`, declared dependencies in `artifact-service/requirements.txt`: fastapi, httpx, uvicorn, pydantic, python-docx, openpyxl, python-pptx). Open WebUI depends on it (healthcheck) and receives `CTC_ARTIFACT_SERVICE_BASE_URL` / `CTC_ARTIFACT_SERVICE_API_KEY`. The Open WebUI image build copies `ctc_artifacts.py` and applies `ctc-artifact-generation.patch` after the image patch. The router build gains nothing new but must be rebuilt for the guard flag. Validated builds: `ctc-arch/artifact-service:1.0`, `ctc-arch/open-webui:artifact-v1` (kept for review), router (test tag, removed).
+New service `artifact-service` (`python:3.12-slim`, with declared dependencies
+in `artifact-service/requirements.txt`: FastAPI, HTTPX, Uvicorn, pydantic,
+python-docx, openpyxl, python-pptx). Open WebUI depends on it (healthcheck) and
+receives `CTC_ARTIFACT_SERVICE_BASE_URL` / `CTC_ARTIFACT_SERVICE_API_KEY`. The
+Open WebUI image build copies `ctc_artifacts.py`, the CTC download component,
+and applies `ctc-artifact-generation.patch` after the image patch. The router
+image now includes the internal specialist endpoint. Isolated review images
+were built as `ctc-arch/artifact-service:quality-test`,
+`ctc-arch/ai-router:artifact-quality-test`, and
+`ctc-arch/open-webui:artifact-quality-test`; production tags were not replaced.
 
 ## 10. Tests
 
 | Suite | Count | Covers |
 |---|---:|---|
-| `artifact-service/tests` | 66 | intent (positives/negatives/determinism), schema limits and formula whitelist, filename sanitisation and traversal, real DOCX/XLSX/PPTX structure, endpoint auth (401), generate with mocked router, repair loop, hostile model output never executed, oversize (413), router failure (502) |
-| `openwebui-custom/tests` | 14 | feature flag, intent gating (auto model only, internal requests skipped, failures fall back), payload validation (content type, base64, magic bytes, size), second-line filename defence, frontend file contract, full handler with stubbed Open WebUI (storage, chat link, events, context), failure path |
-| `ai-router/tests` | 93 | Router V1/V2 regression, new guard policy tests (strict and default) |
+| `artifact-service/tests` | 72 | intent (positives/negatives/determinism), schema limits and formula whitelist, filename sanitisation and traversal, real DOCX/XLSX/PPTX structure and professional semantics, endpoint auth (401), specialist request path, repair loop, hostile model output never executed, oversize (413), router failure (502) |
+| `openwebui-custom/tests` | 15 | feature flag, intent gating (auto model only, internal requests skipped, failures fall back), payload validation (content type, base64, magic bytes, size), second-line filename defence, marked attachment/download contract, full handler with stubbed Open WebUI (storage, chat link, events, context), failure path |
+| `ai-router/tests` | 97 | Router V1/V2 regression, fixed specialist endpoint/auth/attribution, alias configuration, and image/chat guard policy |
 | benchmarks / admin-api / admin-dashboard | 28 / 10 / 2 | unchanged suites |
 
 Acceptance (`artifact-service/e2e/`): a throwaway compose project (`ctc-e2e`, fresh volume, stub router returning canned specs and a PNG, real artifact-service and Open WebUI images) drove four chats through `/api/chat/completions` and downloaded the attachments through the authenticated files API:
 
 | Artifact | File | Size | Owner | Other user | Anonymous | Parsed |
 |---|---|---:|---:|---:|---:|---|
-| Word | Weekly_Progress_Report.docx | 37,193 B | 200 | 404 | 404 | 11 paragraphs, 1 table, core title set |
-| Excel | BOQ_Estimate.xlsx | 6,789 B | 200 | 404 | 404 | sheets BOQ + Summary, `F4 = =SUM(F2:F3)` |
-| PowerPoint | CTC_ARCH_AI_Platform.pptx | 36,965 B | 200 | 404 | 404 | 5 slides, title slide text |
+| Word | Weekly_Progress_Report.docx | 38,844 B | 200 | 404 | 404 | 13 paragraphs, 2 tables, core title set |
+| Excel | BOQ_Estimate.xlsx | 7,346 B | 200 | 404 | 404 | sheets BOQ + Summary, `F4 = =SUM(F2:F3)` |
+| PowerPoint | CTC_ARCH_AI_Platform.pptx | 39,115 B | 200 | 404 | 404 | 5 slides, semantic slide text |
 | Image | generated-image.png | 70 B | 200 | 404 | 404 | PNG signature, `image/png` |
 
-The same three Office files (and their specs) are committed under `artifact-service/examples/`.
+The acceptance also verifies that each Office file record owns the requesting
+user id, stores the originating chat/message ids, appears on the assistant
+message with `meta.ctc_artifact`, returns the correct Office MIME and
+`Content-Disposition: attachment` filename, and remains inaccessible to the
+other test user and an anonymous client.
 
 ## 11. How to run
 
@@ -139,7 +160,7 @@ docker build -t ctc-arch/ai-router:1.0 ./ai-router
 # acceptance stack (no provider): from artifact-service/e2e
 docker compose -p ctc-e2e -f docker-compose.e2e.yml up -d
 python run_acceptance.py          # needs httpx, python-docx, openpyxl, python-pptx
-docker compose -p ctc-e2e -f docker-compose.e2e.yml down -v
+docker compose -p ctc-e2e -f docker-compose.e2e.yml down
 ```
 
 Deployment (after review): rebuild the three images, `docker compose up -d artifact-service litellm ai-router open-webui` (LiteLLM restart is required for the image alias). A first real end-to-end check with a provider call should be a single explicit request approved by the owner.
@@ -153,9 +174,84 @@ Deployment (after review): rebuild the three images, `docker compose up -d artif
 ## 13. Limitations and next steps
 
 - V1 creates new files only. The architecture supports editing later: the service can accept an existing file id, and the module already has the storage path; a `base_file` field on the spec and a reader for the three formats would be the extension point. Not started, by design.
-- No charts, images or headers/footers in documents; no merged cells; formulas limited to the whitelist; slide tables ≤ 12×8.
+- No generated charts or embedded images in Office artifacts yet; formulas remain limited to the whitelist and slide tables remain bounded at 12×8.
 - Quality of content depends on the routed model's JSON discipline; one repair round is configured (`ARTIFACT_SPEC_REPAIR_ATTEMPTS`), which is a second paid call when triggered.
 - Two model calls per artifact (planning, narration), mirroring the native image flow.
 - The narration model, not the planning model, is what the message attribution shows; the planning model is recorded in file metadata and in the narration context.
 - Intent detection is English-only regular expressions.
 - Acceptance used a stub router; the first real provider run awaits explicit approval.
+
+## 14. Quality and download upgrade
+
+The follow-up implementation on `experiment/artifact-generation-v1` keeps the
+same trusted-renderer and native-storage architecture but makes four bounded
+changes.
+
+### Native authenticated download
+
+The generated bytes were already stored correctly by `upload_file_handler`,
+owned by the requesting user, linked through `Chats.insert_chat_files`, emitted
+on the assistant message, and protected by `GET /api/v1/files/{id}/content`.
+The defect was in the pinned frontend: `FileItem` handles every
+`type: "file"` click as a preview-modal action. The original acceptance test
+called the content endpoint directly, so it did not detect that the chat card
+lacked a direct download action.
+
+Generated artifact events now carry `meta.ctc_artifact`. Only those cards gain
+an explicit **Download** button beside the existing native file card. The
+button uses Open WebUI's authenticated `getFileContentById` client and a browser
+object URL with the stored filename. No public route, alternate file store,
+token, or weakened access rule was added. The existing preview remains
+available through `FileItem`.
+
+### Professional renderers and semantic schema
+
+- DOCX adds an optional cover and metadata area, typographic hierarchy,
+  controlled margins and spacing, repeating table headers, zebra rows,
+  captions, page breaks, headers, footers, and page numbers.
+- XLSX adds workbook and sheet title areas, multiple-sheet support, typed
+  formats and alignment, filters and Excel tables, formulas and generated
+  totals, freeze panes, widths and row heights, conditional formats, and print
+  settings. Formula validation remains allow-list based.
+- PPTX stays 16:9 and adds semantic `title`, `section`, `bullets`,
+  `two_column`, `comparison`, `metrics`, `table`, and `conclusion` layouts.
+  Each layout has bounded content and text sizing to reduce overflow. Slide
+  footers and numbers are renderer controlled.
+
+All specifications still use strict pydantic models with unknown fields
+rejected. The model supplies content and semantic intent only. It cannot supply
+Python, filesystem paths, arbitrary OOXML, macros, or executable code.
+
+### Explicit artifact specialist
+
+`ARTIFACT_MODEL` defaults to `ctc-claude-opus`. The artifact service calls the
+AI Router's bearer-authenticated internal `/v1/artifacts/completions` endpoint.
+That endpoint ignores a caller-provided model and executes only the configured
+alias through LiteLLM, recording provider usage, cost, latency, and model
+metadata. The alias currently resolves to
+`openrouter/anthropic/claude-opus-5`.
+
+Normal `/v1/chat/completions` remains on Intelligent Router V2 with no scoring,
+threshold, evidence, or fallback change. The narration after attachment still
+uses the normal chat route. The specialist endpoint is non-streaming and is not
+exposed without the existing internal router bearer key.
+
+### Image alias
+
+The stable alias `ctc-openai-image` resolves to
+`openai/gpt-image-2.5-sunburst`. Open WebUI requests the alias and the existing
+image endpoint remains separate from both Router V2 text decisions and the
+artifact specialist. This model identifier follows OpenAI's current image
+generation guide; the pinned LiteLLM image transformation accepts the generic
+GPT Image model family. Provider validation remains pending explicit approval.
+
+### Deployment and rollback
+
+After approval, recreate only the components whose code/config changed:
+`artifact-service`, `ai-router`, `open-webui`, and `litellm`. Recreating
+LiteLLM is required only for the updated image alias. Do not remove volumes.
+
+Rollback can restore the prior commit/image tags and recreate those same
+services. To disable artifact dispatch independently, clear
+`CTC_ARTIFACT_SERVICE_BASE_URL` for Open WebUI and recreate `open-webui`;
+normal Router V2 chat remains available.

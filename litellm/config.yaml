@@ -99,7 +99,7 @@ model_list:
 
   - model_name: ctc-openai-image
     litellm_params:
-      model: openai/gpt-image-1.5
+      model: openai/gpt-image-2.5-sunburst
       api_key: os.environ/OPENAI_API_KEY
     model_info:
       mode: image_generation

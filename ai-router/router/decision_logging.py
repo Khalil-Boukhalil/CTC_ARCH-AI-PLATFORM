@@ -102,3 +102,28 @@ def log_image_request(
     if error:
         record["error"] = error
     logger.info(json.dumps(record))
+
+
+def log_artifact_request(
+    *, request_id: str, user_id: str | None, model: str, success: bool,
+    status_code: int, latency_ms: float, token_usage: dict | None = None,
+    cost_usd: float | None = None, provider: str | None = None,
+    provider_model: str | None = None,
+) -> None:
+    """Log specialist planning metadata without prompt content or credentials."""
+    logger.info(json.dumps({
+        "event": "artifact_planning",
+        "request_id": request_id,
+        "user_id": user_id,
+        "specialist_override": "configured",
+        "selected_model": model,
+        "final_model": model,
+        "fallback_used": False,
+        "provider": provider,
+        "provider_model": provider_model,
+        "success": success,
+        "status_code": status_code,
+        "latency_ms": round(latency_ms, 2),
+        "token_usage": token_usage,
+        "cost_usd": cost_usd,
+    }))

@@ -50,6 +50,16 @@ def test_totals_must_reference_known_columns():
         SpecEnvelope.model_validate(xlsx_spec(totals={"Nope": "sum"}))
 
 
+def test_currency_codes_are_bounded_to_supported_excel_formats():
+    valid = xlsx_spec()
+    valid["spec"]["sheets"][0]["columns"][2]["currency_code"] = "AED"
+    SpecEnvelope.model_validate(valid)
+    invalid = xlsx_spec()
+    invalid["spec"]["sheets"][0]["columns"][2]["currency_code"] = "=CMD()"
+    with pytest.raises(ValidationError):
+        SpecEnvelope.model_validate(invalid)
+
+
 @pytest.mark.parametrize("formula", [
     "=HYPERLINK(\"http://evil\",\"x\")", "=WEBSERVICE(\"http://x\")", "=[Book2]Sheet1!A1", "=INDIRECT(\"A1\")",
     "=cmd|' /C calc'!A0", "=B2*C2;DROP TABLE", "='C:\\path\\[x.xlsx]Sheet'!A1",

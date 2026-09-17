@@ -65,6 +65,7 @@ class Table(StrictModel):
     headers: list[Text] = Field(min_length=1, max_length=LIMITS["table_columns"])
     rows: list[list[Union[Text, float, int, None]]] = Field(default_factory=list, max_length=LIMITS["table_rows"])
     caption: Text | None = None
+    emphasize_last_row: bool = False
 
     @model_validator(mode="after")
     def _rectangular(self) -> "Table":
@@ -85,7 +86,12 @@ class Heading(StrictModel):
 class Paragraph(StrictModel):
     type: Literal["paragraph"]
     text: Text
-    style: Literal["normal", "quote", "emphasis"] = "normal"
+    style: Literal["normal", "quote", "emphasis", "callout"] = "normal"
+
+
+class Caption(StrictModel):
+    type: Literal["caption"]
+    text: Text
 
 
 class BulletList(StrictModel):
@@ -108,7 +114,7 @@ class PageBreak(StrictModel):
 
 
 DocxBlock = Annotated[
-    Union[Heading, Paragraph, BulletList, NumberedList, TableBlock, PageBreak],
+    Union[Heading, Paragraph, Caption, BulletList, NumberedList, TableBlock, PageBreak],
     Field(discriminator="type"),
 ]
 
@@ -118,6 +124,14 @@ class DocxSpec(StrictModel):
     title: Title
     subtitle: Text | None = None
     author: Text | None = None
+    company: Text | None = None
+    project: Text | None = None
+    document_date: Text | None = None
+    status: Text | None = None
+    version: Text | None = None
+    cover: bool = True
+    header: Text | None = None
+    footer: Text | None = None
     blocks: list[DocxBlock] = Field(min_length=1, max_length=LIMITS["docx_blocks"])
 
 
@@ -126,6 +140,8 @@ class Column(StrictModel):
     header: Text
     format: Literal["general", "integer", "decimal", "currency", "percent", "date", "text"] = "general"
     width: float | None = Field(default=None, ge=4, le=80)
+    alignment: Literal["auto", "left", "center", "right"] = "auto"
+    currency_code: Literal["USD", "EUR", "GBP", "AED", "SAR", "QAR", "LBP"] = "USD"
 
 
 class Cell(StrictModel):
@@ -168,13 +184,27 @@ def _is_total_row(row: list) -> bool:
     )
 
 
+class ConditionalFormat(StrictModel):
+    column: Text
+    operator: Literal["greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "equal", "notEqual"]
+    value: float
+    style: Literal["positive", "warning", "negative"] = "warning"
+
+
 class Sheet(StrictModel):
     name: str = Field(min_length=1, max_length=31)
+    title: Title | None = None
+    subtitle: Text | None = None
     columns: list[Column] = Field(min_length=1, max_length=LIMITS["xlsx_columns"])
     rows: list[list[SheetValue]] = Field(default_factory=list, max_length=LIMITS["xlsx_rows"])
     totals: dict[str, Literal["sum", "average", "min", "max", "count"]] = Field(default_factory=dict)
     freeze_header: bool = True
     as_table: bool = True
+    show_title: bool = False
+    totals_label: Text = "Total"
+    print_landscape: bool = True
+    repeat_header: bool = True
+    conditional_formats: list[ConditionalFormat] = Field(default_factory=list, max_length=20)
 
     @field_validator("name")
     @classmethod
@@ -193,6 +223,9 @@ class Sheet(StrictModel):
         unknown = set(self.totals) - headers
         if unknown:
             raise ValueError(f"totals reference unknown columns: {sorted(unknown)}")
+        unknown_formats = {rule.column for rule in self.conditional_formats} - headers
+        if unknown_formats:
+            raise ValueError(f"conditional formats reference unknown columns: {sorted(unknown_formats)}")
         # Models sometimes append their own "Grand Total" row inside `rows` AND
         # declare `totals`; the automatic totals row would then sum the model's
         # total again (observed in the first live run: 110,550 became 221,100).
@@ -206,6 +239,8 @@ class Sheet(StrictModel):
 class XlsxSpec(StrictModel):
     artifact_type: Literal["xlsx"]
     title: Title
+    subtitle: Text | None = None
+    company: Text | None = None
     sheets: list[Sheet] = Field(min_length=1, max_length=LIMITS["xlsx_sheets"])
 
     @model_validator(mode="after")
@@ -239,6 +274,37 @@ class BulletSlide(StrictModel):
     notes: Text | None = None
 
 
+class TwoColumnSlide(StrictModel):
+    type: Literal["two_column", "comparison"]
+    title: Title
+    left_title: Title
+    left_items: list[Bullet] = Field(min_length=1, max_length=6)
+    right_title: Title
+    right_items: list[Bullet] = Field(min_length=1, max_length=6)
+    notes: Text | None = None
+
+
+class Metric(StrictModel):
+    label: Annotated[str, Field(min_length=1, max_length=80)]
+    value: Annotated[str, Field(min_length=1, max_length=80)]
+    detail: Annotated[str, Field(max_length=160)] | None = None
+
+
+class MetricsSlide(StrictModel):
+    type: Literal["metrics"]
+    title: Title
+    metrics: list[Metric] = Field(min_length=2, max_length=6)
+    notes: Text | None = None
+
+
+class ConclusionSlide(StrictModel):
+    type: Literal["conclusion"]
+    title: Title
+    summary: Text
+    actions: list[Bullet] = Field(default_factory=list, max_length=5)
+    notes: Text | None = None
+
+
 class TableSlide(StrictModel):
     type: Literal["table"]
     title: Title
@@ -253,7 +319,10 @@ class TableSlide(StrictModel):
         return table
 
 
-Slide = Annotated[Union[TitleSlide, SectionSlide, BulletSlide, TableSlide], Field(discriminator="type")]
+Slide = Annotated[
+    Union[TitleSlide, SectionSlide, BulletSlide, TwoColumnSlide, MetricsSlide, TableSlide, ConclusionSlide],
+    Field(discriminator="type"),
+]
 
 
 class PptxSpec(StrictModel):

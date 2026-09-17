@@ -132,3 +132,29 @@ class LiteLLMExecutor:
             response=response,
             final_model=self.settings.image_model,
         )
+
+    async def execute_artifact(
+        self,
+        *,
+        payload: dict,
+        incoming_headers: dict[str, str],
+    ) -> ExecutionResult:
+        """Execute a trusted artifact-planning request with the configured specialist.
+
+        This endpoint is internal-only. The caller-provided model is ignored so
+        normal Router V2 scoring remains untouched and the specialist policy has
+        one auditable configuration source.
+        """
+        request_payload = dict(payload)
+        request_payload["model"] = self.settings.artifact_model
+        request_payload["stream"] = False
+        headers = {
+            key: value for key, value in incoming_headers.items()
+            if key.lower() in FORWARDED_HEADERS
+        }
+        request = self.client.build_request(
+            "POST", f"{self.settings.litellm_base_url}/chat/completions",
+            headers=headers, json=request_payload,
+        )
+        response = await self.client.send(request)
+        return ExecutionResult(response=response, final_model=self.settings.artifact_model, fallback_used=False)

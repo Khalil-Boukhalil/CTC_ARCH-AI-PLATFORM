@@ -69,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"modality": modality, "reason": "stub"})
         if self.path.endswith("/images/generations"):
             return self._json(200, {"created": 0, "data": [{"b64_json": PNG_1X1}]})
-        if self.path.endswith("/chat/completions"):
+        if self.path.endswith("/chat/completions") or self.path.endswith("/artifacts/completions"):
             messages = payload.get("messages", [])
             system = " ".join(m.get("content", "") for m in messages if m.get("role") == "system")
             kind = next((k for k in ("docx", "xlsx", "pptx") if f'artifact_type "{k}"' in system), None)
@@ -79,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
                 content = "Done. The requested file or image is attached to this message."
             else:
                 content = "Stub reply: " + (messages[-1].get("content", "") if messages else "")[:80]
-            model = "GPT-5.6 Luna (stub)"
+            model = "Claude Opus (stub)" if self.path.endswith("/artifacts/completions") else "GPT-5.6 Luna (stub)"
             if payload.get("stream"):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")

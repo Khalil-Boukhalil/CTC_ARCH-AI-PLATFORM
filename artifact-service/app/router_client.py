@@ -1,8 +1,9 @@
 """Obtain an artifact specification from the routed model via the AI Router.
 
-Model selection, fallback, LiteLLM accounting and actual-model attribution stay
-in the router; this client only builds the planning conversation, parses the
-JSON answer and validates it against the schema (with a bounded repair loop).
+The configured artifact specialist is executed through the AI Router's trusted
+internal artifact endpoint, so LiteLLM accounting and actual-model attribution
+remain centralized. This client only builds the planning conversation, parses
+the JSON answer and validates it (with a bounded repair loop).
 """
 from __future__ import annotations
 
@@ -115,13 +116,13 @@ class RouterSpecClient:
         headers = {"Authorization": f"Bearer {self.settings.router_api_key}", "Content-Type": "application/json"}
         headers.update({key: value for key, value in user_headers.items() if key.lower() in FORWARDED_USER_HEADERS})
         payload = {
-            "model": self.settings.auto_model_id,
+            "model": self.settings.artifact_model,
             "messages": messages,
             "stream": False,
             "max_completion_tokens": self.settings.max_completion_tokens,
         }
         try:
-            response = await self.client.post(f"{self.settings.router_base_url}/chat/completions", json=payload, headers=headers)
+            response = await self.client.post(f"{self.settings.router_base_url}/artifacts/completions", json=payload, headers=headers)
         except httpx.HTTPError as error:
             raise RouterUnavailable(type(error).__name__) from error
         if response.status_code >= 400:

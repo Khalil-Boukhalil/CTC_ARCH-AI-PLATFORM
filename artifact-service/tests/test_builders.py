@@ -55,12 +55,16 @@ def test_docx_is_a_real_word_document():
     assert content[:2] == b"PK" and _is_ooxml(content, "word/")
     document = Document(io.BytesIO(content))
     texts = [paragraph.text for paragraph in document.paragraphs]
-    assert "Weekly Progress Report" in texts[0]
+    assert "Weekly Progress Report" in texts
     assert any("Status" == text for text in texts)
     assert any(paragraph.style.name == "List Bullet" for paragraph in document.paragraphs)
     assert any(paragraph.style.name == "List Number" for paragraph in document.paragraphs)
-    assert len(document.tables) == 1 and document.tables[0].cell(0, 0).text == "Package"
+    assert len(document.tables) >= 2 and document.tables[-1].cell(0, 0).text == "Package"
     assert document.core_properties.title == "Weekly Progress Report"
+    title_paragraph = next(paragraph for paragraph in document.paragraphs if paragraph.text == "Weekly Progress Report")
+    assert "pBdr" not in title_paragraph._p.xml and "pBdr" not in document.styles["Title"].element.xml
+    assert document.sections[0].header.paragraphs[0].text == "CTC ARCH"
+    assert "Page" in document.sections[0].footer.paragraphs[0].text
 
 
 def test_xlsx_is_a_real_workbook_with_formulas_and_formats():
@@ -72,10 +76,10 @@ def test_xlsx_is_a_real_workbook_with_formulas_and_formats():
     assert boq["A1"].value == "Item" and boq["F1"].value == "Amount"
     assert boq["F2"].value == "=D2*E2" and boq["F4"].value == "=ROUND(D4*E4,2)"
     assert boq["F5"].value == "=SUM(F2:F4)" and boq["D5"].value == "=COUNT(D2:D4)"
-    assert boq["E2"].number_format == "#,##0.00"
+    assert boq["E2"].number_format == '"$"#,##0.00;[Red]-"$"#,##0.00'
     assert boq.freeze_panes == "A2"
     assert boq.column_dimensions["B"].width == 40
-    assert "T_BOQ" in boq.tables
+    assert "T_1_BOQ" in boq.tables
     summary = workbook["Summary"]
     assert summary["B2"].number_format == "0.0%" and summary["B2"].value == 0.07
     assert summary.freeze_panes is None
@@ -87,17 +91,69 @@ def test_pptx_is_a_real_presentation():
     presentation = Presentation(io.BytesIO(content))
     assert len(presentation.slides) == 5
     first = presentation.slides[0]
-    assert first.shapes.title.text == "CTC ARCH AI Platform"
+    assert any(shape.text == "CTC ARCH AI Platform" for shape in first.shapes if hasattr(shape, "text"))
     bullets = presentation.slides[2]
-    assert bullets.placeholders[1].text_frame.text.startswith("Routes requests")
+    assert any("Routes requests" in shape.text for shape in bullets.shapes if hasattr(shape, "text"))
     assert bullets.notes_slide.notes_text_frame.text == "Speaker notes here."
     table_slide = presentation.slides[3]
     tables = [shape for shape in table_slide.shapes if shape.has_table]
     assert len(tables) == 1 and tables[0].table.cell(0, 0).text == "Model"
     assert tables[0].table.cell(1, 2).text == "2.08"
+    assert presentation.slide_width / presentation.slide_height > 1.7
 
 
 def test_builders_are_deterministic_in_structure():
     spec = SpecEnvelope.model_validate(PPTX).spec
     first, second = build(spec), build(spec)
     assert len(Presentation(io.BytesIO(first)).slides) == len(Presentation(io.BytesIO(second)).slides)
+
+
+def test_professional_semantic_features_render_safely():
+    docx_spec = SpecEnvelope.model_validate({"spec": {
+        "artifact_type": "docx", "title": "Client Report", "subtitle": "Executive issue review",
+        "company": "CTC ARCH", "project": "Project North", "status": "For review", "version": "1.0",
+        "header": "Project North | Client Report", "footer": "Confidential",
+        "blocks": [{"type": "heading", "text": "Executive summary", "level": 1},
+                   {"type": "paragraph", "text": "A material decision is required.", "style": "callout"},
+                   {"type": "caption", "text": "Table 1 — Key controls"},
+                   {"type": "table", "table": {"headers": ["Control", "Status"],
+                    "rows": [["Programme", "At risk"], ["Commercial", "Controlled"]], "emphasize_last_row": True}}],
+    }}).spec
+    document = Document(io.BytesIO(build(docx_spec)))
+    assert document.core_properties.subject == "Executive issue review"
+    assert document.sections[0].header.paragraphs[0].text == "Project North | Client Report"
+    assert len(document.tables) == 2  # cover metadata + content table
+
+    xlsx_spec = SpecEnvelope.model_validate({"spec": {
+        "artifact_type": "xlsx", "title": "Cost Plan", "subtitle": "Revision 2", "company": "CTC ARCH",
+        "sheets": [{"name": "Estimate", "title": "Detailed Cost Estimate", "subtitle": "Amounts exclude VAT",
+            "show_title": True, "columns": [
+                {"header": "Item", "format": "text"}, {"header": "Quantity", "format": "decimal"},
+                {"header": "Rate", "format": "currency"}, {"header": "Amount", "format": "currency"}],
+            "rows": [["Concrete", 10, 95.5, {"formula": "=B5*C5"}], ["Masonry", 20, 30, {"formula": "=B6*C6"}]],
+            "totals": {"Amount": "sum"}, "totals_label": "Grand Total",
+            "conditional_formats": [{"column": "Amount", "operator": "greaterThan", "value": 500, "style": "warning"}]}],
+    }}).spec
+    workbook = load_workbook(io.BytesIO(build(xlsx_spec)))
+    estimate = workbook["Estimate"]
+    assert estimate.merged_cells.ranges and estimate["A1"].value == "Detailed Cost Estimate"
+    assert estimate["A4"].value == "Item" and estimate["D5"].value == "=B5*C5"
+    assert estimate["D7"].value == "=SUM(D5:D6)" and estimate["A7"].value == "Grand Total"
+    assert estimate.freeze_panes == "A5" and estimate.sheet_view.showGridLines is False
+    assert estimate.print_title_rows == "$4:$4" and len(estimate.conditional_formatting) == 1
+
+    pptx_spec = SpecEnvelope.model_validate({"spec": {"artifact_type": "pptx", "title": "Recovery Plan", "slides": [
+        {"type": "title", "title": "Recovery Plan", "subtitle": "Executive review"},
+        {"type": "metrics", "title": "Current position", "metrics": [
+            {"label": "Delay", "value": "18 days", "detail": "Against baseline"},
+            {"label": "Cost variance", "value": "+12%", "detail": "Forecast"}]},
+        {"type": "comparison", "title": "Options", "left_title": "Option A", "left_items": ["Targeted acceleration"],
+         "right_title": "Option B", "right_items": ["Full resequencing"]},
+        {"type": "conclusion", "title": "Recommendation", "summary": "Adopt targeted acceleration.",
+         "actions": ["Approve labour cap", "Issue revised sequence"]}],
+    }}).spec
+    presentation = Presentation(io.BytesIO(build(pptx_spec)))
+    assert len(presentation.slides) == 4
+    all_text = "\n".join(shape.text for slide in presentation.slides for shape in slide.shapes if hasattr(shape, "text"))
+    for expected in ("18 days", "Option A", "Recommendation", "Adopt targeted acceleration"):
+        assert expected in all_text

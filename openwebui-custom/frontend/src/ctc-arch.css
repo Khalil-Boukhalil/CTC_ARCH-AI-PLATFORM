@@ -32,3 +32,25 @@
 @import './ctc-arch/shell.css';
 @import './ctc-arch/chat.css';
 @import './ctc-arch/pages.css';
+
+.ctc-artifact-download {
+  align-self: flex-start;
+  border: 1px solid color-mix(in srgb, var(--ctc-accent, #2f75b5) 45%, transparent);
+  border-radius: 0.65rem;
+  color: var(--ctc-accent, #2f75b5);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.45rem 0.7rem;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ctc-artifact-download:hover:not(:disabled) {
+  background: var(--ctc-accent, #2f75b5);
+  color: white;
+}
+
+.ctc-artifact-download:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}

@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .config import Settings
-from .decision_logging import log_decision, log_image_request
+from .decision_logging import log_artifact_request, log_decision, log_image_request
 from .executor import LiteLLMExecutor, UpstreamModelsFailed
 from .modality import classify_modality
 from .response_metadata import add_model_metadata, add_model_metadata_to_sse
@@ -235,6 +235,60 @@ async def image_generations(request: Request) -> Response:
 
 app.add_api_route("/images/generations", image_generations, methods=["POST"])
 app.add_api_route("/v1/images/generations", image_generations, methods=["POST"])
+
+
+async def artifact_completions(request: Request) -> Response:
+    """Internal specialist path for DOCX/XLSX/PPTX planning only."""
+    started = time.perf_counter()
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    if not is_internal_request_authorized(request):
+        return JSONResponse(status_code=401, content={"error": {"message": "Unauthorized", "type": "authentication_error"}})
+    try:
+        payload = await request.json()
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": {"message": "Request body must be valid JSON"}})
+    if not isinstance(payload.get("messages"), list) or payload.get("stream") is True:
+        return JSONResponse(status_code=400, content={"error": {"message": "messages must be a list and stream must be false"}})
+    try:
+        result = await request.app.state.executor.execute_artifact(payload=payload, incoming_headers=dict(request.headers))
+    except (httpx.TimeoutException, httpx.RequestError) as error:
+        log_artifact_request(request_id=request_id, user_id=request.headers.get("x-openwebui-user-id"),
+                             model=request.app.state.settings.artifact_model, success=False, status_code=502,
+                             latency_ms=(time.perf_counter() - started) * 1000)
+        return JSONResponse(status_code=502, content={"error": {"message": "Artifact planning model unavailable", "type": type(error).__name__}})
+    raw_body = result.response.content
+    status_code = result.response.status_code
+    token_usage = None
+    provider_model = None
+    try:
+        upstream_payload = json.loads(raw_body)
+        if isinstance(upstream_payload, dict):
+            token_usage = upstream_payload.get("usage")
+            provider_model = upstream_payload.get("model")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        pass
+    raw_cost = result.response.headers.get("x-litellm-response-cost")
+    try:
+        cost_usd = float(raw_cost) if raw_cost is not None else None
+    except ValueError:
+        cost_usd = None
+    provider = result.response.headers.get("x-litellm-provider")
+    headers = {key: value for key, value in result.response.headers.items()
+               if key.lower() in {"content-type", "cache-control", "x-request-id"}}
+    display_name = request.app.state.settings.model_display_name(result.final_model)
+    body = add_model_metadata(raw_body, display_name) if 200 <= status_code < 300 else raw_body
+    await result.response.aclose()
+    log_artifact_request(request_id=request_id, user_id=request.headers.get("x-openwebui-user-id"),
+                         model=result.final_model, success=200 <= status_code < 300, status_code=status_code,
+                         latency_ms=(time.perf_counter() - started) * 1000,
+                         token_usage=token_usage if isinstance(token_usage, dict) else None,
+                         cost_usd=cost_usd, provider=provider,
+                         provider_model=provider_model if isinstance(provider_model, str) else None)
+    return Response(content=body, status_code=status_code, headers=headers)
+
+
+app.add_api_route("/artifacts/completions", artifact_completions, methods=["POST"])
+app.add_api_route("/v1/artifacts/completions", artifact_completions, methods=["POST"])
 
 
 async def chat_completions(request: Request) -> Response:

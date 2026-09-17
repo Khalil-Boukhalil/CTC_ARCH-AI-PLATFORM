@@ -6,9 +6,9 @@ mirrors the native image-generation flow:
 
 1. ask the CTC artifact service whether the latest user message explicitly
    requests a Word / Excel / PowerPoint file;
-2. if so, ask the service to plan and render the file (the service routes the
-   planning call through the AI Router, so model selection, fallback, LiteLLM
-   accounting and attribution are unchanged);
+2. if so, ask the service to plan and render the file (the service uses the AI
+   Router's configured specialist endpoint, preserving LiteLLM accounting and
+   final-model attribution without changing normal chat routing);
 3. store the returned bytes through Open WebUI's own ``upload_file_handler``
    (owner = the requesting user, linked to the chat message), emit the ``files``
    event so the chat renders a downloadable attachment, and add a system
@@ -67,7 +67,7 @@ def safe_filename(name: str, artifact_type: str) -> str:
     return base[:80]
 
 
-def file_event_payload(file_item: Any, url: str, content_type: str, size: int) -> dict:
+def file_event_payload(file_item: Any, url: str, content_type: str, size: int, artifact_type: str | None = None) -> dict:
     """Shape consumed by ResponseMessage/FileItem in the pinned frontend."""
     return {
         "type": "file",
@@ -76,7 +76,10 @@ def file_event_payload(file_item: Any, url: str, content_type: str, size: int) -
         "url": url,
         "size": size,
         "content_type": content_type,
-        "meta": {"content_type": content_type},
+        "meta": {
+            "content_type": content_type,
+            "ctc_artifact": {"artifact_type": artifact_type} if artifact_type else True,
+        },
     }
 
 
@@ -214,7 +217,7 @@ async def chat_artifact_generation_handler(request, form_data: dict, extra_param
         if emitter:
             await emitter({"type": "status", "data": {"description": f"{label} created", "done": True}})
             await emitter({"type": "files", "data": {"files": [
-                file_event_payload(file_item, url, ALLOWED_CONTENT_TYPES[artifact_type], len(content))]}})
+                file_event_payload(file_item, url, ALLOWED_CONTENT_TYPES[artifact_type], len(content), artifact_type)]}})
         context = artifact_context(artifact_type, filename, body.get("model_display_name"))
         log.info(json.dumps({"event": "ctc_artifact_attached", "artifact_type": artifact_type, "file_id": file_item.id,
                              "bytes": len(content), "chat_id": chat_id, "user_id": getattr(user, "id", None),

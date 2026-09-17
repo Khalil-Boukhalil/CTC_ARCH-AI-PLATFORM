@@ -64,7 +64,7 @@ services:
       ENABLE_IMAGE_GENERATION: "true"
       ENABLE_IMAGE_PROMPT_GENERATION: "false"
       IMAGE_GENERATION_ENGINE: openai
-      IMAGE_GENERATION_MODEL: gpt-image-1.5
+      IMAGE_GENERATION_MODEL: ctc-openai-image
       IMAGE_SIZE: auto
       IMAGES_OPENAI_API_BASE_URL: http://ai-router:8000/v1
       IMAGES_OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
@@ -238,6 +238,7 @@ services:
       STRONG_MODEL: ctc-openai
       IMAGE_MODEL: ctc-openai-image
       IMAGE_PROVIDER: openai
+      ARTIFACT_MODEL: ctc-claude-opus
       ROUTER_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
       LONG_PROMPT_WORDS: 100
       UPSTREAM_RESPONSE_TIMEOUT_SECONDS: 300
@@ -266,7 +267,7 @@ services:
       AI_ROUTER_BASE_URL: http://ai-router:8000/v1
       AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
       ARTIFACT_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
-      CTC_AUTO_MODEL_ID: ctc-arch-auto
+      ARTIFACT_MODEL: ctc-claude-opus
       ARTIFACT_MAX_BYTES: 15728640
       ARTIFACT_SPEC_REPAIR_ATTEMPTS: 1
     healthcheck:

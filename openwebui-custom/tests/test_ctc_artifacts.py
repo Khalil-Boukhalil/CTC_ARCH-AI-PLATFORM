@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "backend" / "open_webui" / "utils" / "ctc_artifacts.py"
+ROOT = Path(__file__).resolve().parents[1]
+MODULE_PATH = ROOT / "backend" / "open_webui" / "utils" / "ctc_artifacts.py"
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -135,7 +136,15 @@ def test_file_event_payload_matches_frontend_contract(monkeypatch):
     item = types.SimpleNamespace(id="f-1", filename="Estimate.xlsx")
     payload = module.file_event_payload(item, "/api/v1/files/f-1/content", XLSX_TYPE, 1234)
     assert payload == {"type": "file", "id": "f-1", "name": "Estimate.xlsx", "url": "/api/v1/files/f-1/content",
-                       "size": 1234, "content_type": XLSX_TYPE, "meta": {"content_type": XLSX_TYPE}}
+                       "size": 1234, "content_type": XLSX_TYPE,
+                       "meta": {"content_type": XLSX_TYPE, "ctc_artifact": True}}
+
+
+def test_download_control_uses_native_authenticated_file_api():
+    component = (ROOT / "frontend" / "src" / "lib" / "ctc" / "ArtifactDownloadButton.svelte").read_text(encoding="utf-8")
+    assert "getFileContentById(item.id)" in component
+    assert "link.download = item.name" in component
+    assert "fetch('http" not in component and "Authorization" not in component
 
 
 # ------------------------------------------------------------------ handler with stubbed Open WebUI
@@ -202,6 +211,7 @@ async def test_handler_stores_links_emits_and_adds_context(monkeypatch):
     assert [event["type"] for event in events] == ["status", "status", "files"]
     file_event = events[-1]["data"]["files"][0]
     assert file_event["type"] == "file" and file_event["url"] == "/api/v1/files/file-123/content" and file_event["name"] == "Estimate_Project.xlsx"
+    assert file_event["meta"]["ctc_artifact"] == {"artifact_type": "xlsx"}
     assert result["messages"][0]["role"] == "system"
     assert "Estimate_Project.xlsx" in result["messages"][0]["content"] and "GPT-5.6 Luna" in result["messages"][0]["content"]
     assert session.calls[0]["headers"]["X-OpenWebUI-User-Id"] == "emp-1" and session.calls[0]["headers"]["X-OpenWebUI-Chat-Id"] == "chat-1"

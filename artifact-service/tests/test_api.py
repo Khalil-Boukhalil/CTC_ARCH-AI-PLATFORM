@@ -24,7 +24,7 @@ def router_stub(replies):
 
     async def handler(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
-        calls.append({"payload": payload, "headers": dict(request.headers)})
+        calls.append({"payload": payload, "headers": dict(request.headers), "path": request.url.path})
         content = replies[min(len(calls) - 1, len(replies) - 1)]
         return httpx.Response(200, json={"model": "GPT-5.6 Luna", "choices": [{"message": {"role": "assistant", "content": content}}],
                                          "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}},
@@ -84,9 +84,10 @@ async def test_generate_returns_real_xlsx_and_forwards_user_headers(client):
     workbook = load_workbook(io.BytesIO(base64.b64decode(body["content_base64"])))
     assert workbook["Estimate"]["B4"].value == "=SUM(B2:B3)"
     assert body["size"] == len(base64.b64decode(body["content_base64"]))
-    # routed through the AI Router's auto model with the employee identity forwarded
+    # routed through the AI Router's configured artifact specialist with employee identity forwarded
     call = calls[0]
-    assert call["payload"]["model"] == "ctc-arch-auto" and call["payload"]["stream"] is False
+    assert call["payload"]["model"] == "ctc-claude-opus" and call["payload"]["stream"] is False
+    assert call["path"] == "/v1/artifacts/completions"
     assert call["headers"]["authorization"] == "Bearer router-key"
     assert call["headers"]["x-openwebui-user-id"] == "emp-1" and call["headers"]["x-request-id"] == "req-9"
     assert call["payload"]["messages"][0]["role"] == "system"

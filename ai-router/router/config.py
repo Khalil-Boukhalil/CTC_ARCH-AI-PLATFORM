@@ -17,14 +17,14 @@ DEFAULT_CATEGORY_ROUTES = {
 DEFAULT_MODEL_DISPLAY_NAMES = {
     "ctc-openai": "GPT-5.6 Luna",
     "ctc-openai-sol": "GPT-5.6 Sol",
-    "ctc-openai-image": "GPT Image 1.5",
+    "ctc-openai-image": "GPT Image 2.5 Sunburst",
     "ctc-qwen-small": "Qwen Small",
     "ctc-qwen-flash": "Qwen Flash",
     "ctc-qwen-balanced": "Qwen Balanced",
     "ctc-qwen-strong": "Qwen Strong",
     "ctc-gemini": "Gemini",
     "ctc-claude-sonnet": "Claude Sonnet",
-    "ctc-claude-opus": "Claude Opus",
+    "ctc-claude-opus": "Claude Opus 5",
 }
 
 
@@ -38,6 +38,7 @@ class Settings:
     strong_model: str = "ctc-qwen-strong"
     image_model: str = "ctc-openai-image"
     image_provider: str = "openai"
+    artifact_model: str = "ctc-claude-opus"
     router_internal_api_key: str = ""
     long_prompt_words: int = 100
     upstream_connect_timeout_seconds: float = 10.0
@@ -87,6 +88,7 @@ class Settings:
             strong_model=os.getenv("STRONG_MODEL", "ctc-qwen-strong"),
             image_model=os.getenv("IMAGE_MODEL", "ctc-openai-image"),
             image_provider=os.getenv("IMAGE_PROVIDER", "openai"),
+            artifact_model=os.getenv("ARTIFACT_MODEL", "ctc-claude-opus"),
             router_internal_api_key=os.getenv("ROUTER_INTERNAL_API_KEY", ""),
             long_prompt_words=int(os.getenv("LONG_PROMPT_WORDS", "100")),
             upstream_connect_timeout_seconds=float(

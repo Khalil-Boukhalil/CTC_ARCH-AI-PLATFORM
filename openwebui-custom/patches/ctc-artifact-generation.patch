@@ -31,3 +31,39 @@ index 6bda5ea..3242c49 100644
  
      extra_params['__features__'] = features
      if features:
+diff --git a/src/lib/components/chat/Messages/ResponseMessage.svelte b/src/lib/components/chat/Messages/ResponseMessage.svelte
+--- a/src/lib/components/chat/Messages/ResponseMessage.svelte
++++ b/src/lib/components/chat/Messages/ResponseMessage.svelte
+@@ -54,6 +54,7 @@
+ 	import FileItem from '$lib/components/common/FileItem.svelte';
++	import ArtifactDownloadButton from '$lib/ctc/ArtifactDownloadButton.svelte';
+ 	import FollowUps from './ResponseMessage/FollowUps.svelte';
+ 	import { fade } from 'svelte/transition';
+ 	import { flyAndScale } from '$lib/utils/transitions';
+@@ -695,13 +696,18 @@
+ 											<Image src={file.url} alt={message.content} />
+ 										{:else}
+-											<FileItem
+-												item={file}
+-												url={file.url}
+-												name={file.name}
+-												type={file.type}
+-												size={file?.size}
+-												small={true}
+-											/>
++											<div class="flex flex-col gap-1">
++												<FileItem
++													item={file}
++													url={file.url}
++													name={file.name}
++													type={file.type}
++													size={file?.size}
++													small={true}
++												/>
++												{#if file?.meta?.ctc_artifact}
++													<ArtifactDownloadButton item={file} />
++												{/if}
++											</div>
+ 										{/if}
+ 									</div>
+ 								{/each}
