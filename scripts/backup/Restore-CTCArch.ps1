@@ -90,7 +90,7 @@ if ($RestoreSecrets) {
     $backupSecretPath = Join-Path $configPath ".openwebui_secret_key"
     foreach ($requiredSecret in @($backupEnvPath, $backupSecretPath)) {
         if (-not (Test-Path -LiteralPath $requiredSecret -PathType Leaf)) {
-            throw "Secret restore requires missing file: $requiredSecret"
+            throw "Secret restore requires missing file: $requiredSecret. Backups since format 4 exclude secrets: import them with Import-CTCArchSecrets.ps1 and run the restore without -RestoreSecrets."
         }
     }
     $backupEnvironment = Read-EnvFile -Path $backupEnvPath
@@ -209,13 +209,15 @@ test -s /data/caddy/pki/authorities/local/root.key
     }
 
     Write-Output "Starting the restored platform..."
+    $expectedServiceCount = @(& docker compose -f (Join-Path $projectRoot "docker-compose.yml") config --services).Count
+    if ($LASTEXITCODE -ne 0 -or $expectedServiceCount -eq 0) { throw "Compose configuration is invalid after restore." }
     & docker compose -f (Join-Path $projectRoot "docker-compose.yml") up -d
     if ($LASTEXITCODE -ne 0) { throw "Compose failed to start after restore." }
 
     $healthy = $false
     for ($attempt = 1; $attempt -le 60; $attempt++) {
         $services = @(& docker compose -f (Join-Path $projectRoot "docker-compose.yml") ps --format json | ForEach-Object { $_ | ConvertFrom-Json })
-        if ($LASTEXITCODE -eq 0 -and $services.Count -eq 9 -and
+        if ($LASTEXITCODE -eq 0 -and $services.Count -eq $expectedServiceCount -and
             -not ($services | Where-Object { $_.State -ne "running" -or ($_.Health -and $_.Health -ne "healthy") })) {
             $healthy = $true
             break
@@ -223,6 +225,12 @@ test -s /data/caddy/pki/authorities/local/root.key
         Start-Sleep -Seconds 5
     }
     if (-not $healthy) { throw "Restored services did not all become healthy." }
+
+    # Backups blank credentials stored in Open WebUI settings; re-apply the
+    # service key from the current .env (reuses the existing key, no rotation).
+    Write-Output "Re-applying the internal service key to Open WebUI settings..."
+    & (Join-Path $projectRoot "scripts\security\Set-CTCArchInternalServiceKey.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "Could not re-apply the internal service key after restore." }
 
     Write-Output "Restore completed and the platform is healthy."
 } catch {

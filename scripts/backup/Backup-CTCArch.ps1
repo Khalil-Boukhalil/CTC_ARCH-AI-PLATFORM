@@ -2,7 +2,11 @@
 param(
     [string]$BackupRoot,
     [ValidateRange(1, 365)]
-    [int]$RetentionCount = 14
+    [int]$RetentionCount = 14,
+    # Secrets (.env, .openwebui_secret_key) are NOT copied into routine backups.
+    # Keep them in the encrypted secret escrow (Export-CTCArchSecrets.ps1) instead.
+    # -IncludeSecrets restores the previous behaviour for a deliberate, protected copy.
+    [switch]$IncludeSecrets
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,7 +21,11 @@ if (-not $BackupRoot) {
 $backupRootFull = [IO.Path]::GetFullPath($BackupRoot).TrimEnd("\")
 [IO.Directory]::CreateDirectory($backupRootFull) | Out-Null
 
-Write-Warning "This script creates plaintext backups containing company data, credentials, and Caddy CA private keys."
+if ($IncludeSecrets) {
+    Write-Warning "This backup includes plaintext secrets (.env, Open WebUI signing key) in addition to company data and Caddy CA private keys."
+} else {
+    Write-Warning "This script creates plaintext backups containing company data and Caddy CA private keys (service secrets are excluded; use the encrypted secret escrow)."
+}
 Write-Warning "Use only an administrator-verified BitLocker-protected destination with NTFS access restricted to platform administrators."
 
 $timestamp = Get-Date -Format "yyyy-MM-dd_HHmmss"
@@ -69,7 +77,8 @@ try {
 
     $envPath = Join-Path $projectRoot ".env"
     $secretPath = Join-Path $projectRoot ".openwebui_secret_key"
-    foreach ($requiredFile in @($envPath, $secretPath)) {
+    $requiredRecoveryFiles = if ($IncludeSecrets) { @($envPath, $secretPath) } else { @($envPath) }
+    foreach ($requiredFile in $requiredRecoveryFiles) {
         if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
             throw "Required recovery file is missing: $requiredFile"
         }
@@ -115,6 +124,32 @@ for relative_path in databases:
     destination_connection = sqlite3.connect(destination)
     try:
         source_connection.backup(destination_connection)
+        if relative_path.name == "webui.db":
+            # Credentials persisted in Open WebUI settings (e.g. the AI Router
+            # connection key) are blanked in the backup copy only. They are
+            # re-applied from .env after a restore (Set-CTCArchInternalServiceKey.ps1).
+            import json, re
+            secret_setting = re.compile(r"(api_key|api_keys|_token|password|secret|subscription_key|api_auth|_sk)$")
+            redacted = []
+            for key, value in destination_connection.execute("select key, value from config").fetchall():
+                if not secret_setting.search(key):
+                    continue
+                try:
+                    parsed = json.loads(value)
+                except (TypeError, ValueError):
+                    parsed = value
+                if isinstance(parsed, list):
+                    blank = [""] * len(parsed)
+                elif isinstance(parsed, str):
+                    blank = ""
+                else:
+                    continue
+                if parsed != blank:
+                    destination_connection.execute("update config set value = ? where key = ?", (json.dumps(blank), key))
+                    redacted.append(key)
+            destination_connection.commit()
+            destination_connection.execute("VACUUM")
+            print(json.dumps({"redacted": sorted(redacted)}))
         result = destination_connection.execute("PRAGMA integrity_check").fetchone()[0]
         if result != "ok":
             raise RuntimeError(f"SQLite integrity check failed for {relative_path}: {result}")
@@ -123,7 +158,7 @@ for relative_path in databases:
         source_connection.close()
 '@
     Invoke-Docker -Arguments @("exec", "open-webui", "mkdir", "-p", "$openWebUITemp/vector_db")
-    $sqliteBackup | docker exec -i -e "CTC_BACKUP_TEMP=$openWebUITemp" open-webui python -
+    $redactedSettingsJson = $sqliteBackup | docker exec -i -e "CTC_BACKUP_TEMP=$openWebUITemp" open-webui python -
     if ($LASTEXITCODE -ne 0) {
         throw "Open WebUI SQLite backup failed."
     }
@@ -135,6 +170,40 @@ for relative_path in databases:
         "--exclude=./vector_db/chroma.sqlite3", "--exclude=./vector_db/chroma.sqlite3-wal",
         "--exclude=./vector_db/chroma.sqlite3-shm", "-C", "/app/backend/data", "."
     )
+    Write-Output "Recording checksums of uploaded and generated files from the archive..."
+    $uploadsInventory = @'
+import hashlib, json, os, sqlite3, tarfile
+
+root = os.environ["CTC_BACKUP_TEMP"]
+inventory = {}
+with tarfile.open(os.path.join(root, "openwebui-files.tar.gz"), "r:gz") as archive:
+    for member in archive:
+        name = member.name[2:] if member.name.startswith("./") else member.name
+        if member.isfile() and name.startswith("uploads/"):
+            digest = hashlib.sha256()
+            stream = archive.extractfile(member)
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+            inventory[name] = {"bytes": member.size, "sha256": digest.hexdigest()}
+
+connection = sqlite3.connect(os.path.join(root, "webui.db"))
+records = connection.execute("select id, user_id, path from file").fetchall()
+connection.close()
+prefix = "/app/backend/data/"
+missing = [file_id for file_id, _, path in records
+           if not (path or "").startswith(prefix) or path[len(prefix):] not in inventory]
+file_records = [{"id": file_id, "user_id": user_id, "path": (path or "")[len(prefix):]} for file_id, user_id, path in records]
+with open(os.path.join(root, "uploads-inventory.json"), "w") as handle:
+    json.dump({"files": inventory, "file_records": file_records}, handle, sort_keys=True)
+print(json.dumps({"upload_files": len(inventory), "upload_bytes": sum(v["bytes"] for v in inventory.values()),
+                  "file_records": len(records), "file_records_missing_content": len(missing)}))
+'@
+    $uploadsSummaryJson = $uploadsInventory | docker exec -i -e "CTC_BACKUP_TEMP=$openWebUITemp" open-webui python -
+    if ($LASTEXITCODE -ne 0) { throw "Could not inventory Open WebUI uploads." }
+    $uploadsSummary = $uploadsSummaryJson | ConvertFrom-Json
+    if ([int64]$uploadsSummary.file_records_missing_content -ne 0) {
+        throw "Backup rejected: $($uploadsSummary.file_records_missing_content) file record(s) have no content in the archive."
+    }
     Invoke-Docker -Arguments @("cp", "open-webui`:$openWebUITemp/.", (Join-Path $stagingPath "openwebui"))
 
     Write-Output "Archiving Caddy HTTPS state, including the internal CA..."
@@ -152,8 +221,10 @@ for relative_path in databases:
     Invoke-Docker -Arguments @("cp", "ctc-admin-api`:$collaborationTemp", $collaborationArchive)
 
     Write-Output "Backing up recovery configuration without displaying secrets..."
-    Copy-Item -LiteralPath $envPath -Destination (Join-Path $stagingPath "config\.env")
-    Copy-Item -LiteralPath $secretPath -Destination (Join-Path $stagingPath "config\.openwebui_secret_key")
+    if ($IncludeSecrets) {
+        Copy-Item -LiteralPath $envPath -Destination (Join-Path $stagingPath "config\.env")
+        Copy-Item -LiteralPath $secretPath -Destination (Join-Path $stagingPath "config\.openwebui_secret_key")
+    }
     Copy-Item -LiteralPath (Join-Path $projectRoot "docker-compose.yml") -Destination (Join-Path $stagingPath "config\docker-compose.yml")
     Copy-Item -LiteralPath (Join-Path $projectRoot "Caddyfile") -Destination (Join-Path $stagingPath "config\Caddyfile")
     Copy-Item -LiteralPath (Join-Path $projectRoot "litellm\config.yaml") -Destination (Join-Path $stagingPath "config\litellm\config.yaml")
@@ -182,6 +253,7 @@ counts = {
     "users": connection.execute("select count(*) from user").fetchone()[0],
     "chats": connection.execute("select count(*) from chat").fetchone()[0],
     "settings": connection.execute("select count(*) from config").fetchone()[0],
+    "files": connection.execute("select count(*) from file").fetchone()[0],
 }
 print(json.dumps(counts))
 '@
@@ -202,6 +274,20 @@ print(json.dumps(counts))
         -U $environment["POSTGRES_USER"] -d $environment["POSTGRES_DB"] -At
     if ($LASTEXITCODE -ne 0) { throw "Could not read collaboration message count." }
 
+    $costQuery = @'
+select json_build_object(
+  'spend_logs', (select count(*) from "LiteLLM_SpendLogs"),
+  'spend_success_total_usd', (select round(coalesce(sum(spend), 0)::numeric, 6)::text from "LiteLLM_SpendLogs" where status = 'success'),
+  'budget_settings_version', (select version from ctc_budget.settings where id = 1),
+  'budget_limits', (select count(*) from ctc_budget.limits),
+  'budget_audit_log', (select count(*) from ctc_budget.audit_log),
+  'budget_blocked_requests', (select count(*) from ctc_budget.blocked_requests),
+  'budget_reservations', (select count(*) from ctc_budget.reservations)
+);
+'@
+    $costJson = $costQuery | & docker exec -i ctc-postgres psql -U $environment["POSTGRES_USER"] -d $environment["POSTGRES_DB"] -At
+    if ($LASTEXITCODE -ne 0) { throw "Could not read cost and budget backup counts." }
+
     $files = Get-ChildItem -LiteralPath $stagingPath -Recurse -File | ForEach-Object {
         $relativePath = $_.FullName.Substring($stagingPath.Length).TrimStart([char[]]"\/")
         [ordered]@{
@@ -211,7 +297,9 @@ print(json.dumps(counts))
         }
     }
     $manifest = [ordered]@{
-        format_version = 3
+        format_version = 4
+        secrets_included = [bool]$IncludeSecrets
+        redacted_openwebui_settings = @(($redactedSettingsJson | Out-String | ConvertFrom-Json).redacted)
         created_at = (Get-Date).ToString("o")
         compose_project = "ctc_arch"
         retention_count = $RetentionCount
@@ -221,6 +309,8 @@ print(json.dumps(counts))
             collaboration_projects = [int64]$collaborationProjectCount
             collaboration_messages = [int64]$collaborationMessageCount
             collaboration_files = [int64](& docker exec ctc-admin-api sh -c "find /data/collaboration-files -type f | wc -l")
+            openwebui_uploads = $uploadsSummary
+            costs = ($costJson | ConvertFrom-Json)
         }
         files = @($files)
     }

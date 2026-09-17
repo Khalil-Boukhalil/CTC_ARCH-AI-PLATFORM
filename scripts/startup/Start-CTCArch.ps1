@@ -8,21 +8,11 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
-$requiredModels = @("qwen2.5:0.5b", "qwen2.5:1.5b")
-$expectedServiceCount = 9
+$composeFile = Join-Path $projectRoot "docker-compose.yml"
 
 function Test-DockerReady {
     & docker info 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
-}
-
-function Test-OllamaReady {
-    try {
-        $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:11434/api/version" -TimeoutSec 3
-        return $response.StatusCode -eq 200
-    } catch {
-        return $false
-    }
 }
 
 Write-Output "Checking Docker..."
@@ -41,28 +31,13 @@ if (-not (Test-DockerReady)) {
 }
 Write-Output "Docker is ready."
 
-Write-Output "Checking Ollama..."
-if (-not (Test-OllamaReady)) {
-    $ollamaCommand = Get-Command ollama.exe -ErrorAction SilentlyContinue
-    if (-not $ollamaCommand) { throw "Ollama is unavailable and ollama.exe was not found." }
-    Write-Output "Starting Ollama..."
-    Start-Process -FilePath $ollamaCommand.Source -ArgumentList "serve" -WindowStyle Hidden
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    while ((Get-Date) -lt $deadline -and -not (Test-OllamaReady)) {
-        Start-Sleep -Seconds 3
-    }
-    if (-not (Test-OllamaReady)) { throw "Ollama did not become ready before the timeout." }
+# The platform no longer uses a host Ollama runtime (all models are served through
+# LiteLLM), so startup no longer requires Ollama or local models.
+$expectedServices = @(& docker compose -f $composeFile config --services)
+if ($LASTEXITCODE -ne 0 -or $expectedServices.Count -eq 0) {
+    throw "Docker Compose configuration is invalid (check .env, including CTC_INTERNAL_API_KEY)."
 }
-Write-Output "Ollama is ready."
-
-$modelOutput = & ollama list
-if ($LASTEXITCODE -ne 0) { throw "Could not list Ollama models." }
-$installedModels = @($modelOutput | Select-Object -Skip 1 | ForEach-Object { ($_ -split '\s+')[0] })
-$missingModels = @($requiredModels | Where-Object { $_ -notin $installedModels })
-if ($missingModels.Count -gt 0) {
-    throw "Required Ollama model(s) missing: $($missingModels -join ', '). Models were not downloaded automatically."
-}
-Write-Output "Required Ollama models are installed."
+$expectedServiceCount = $expectedServices.Count
 
 Write-Output "Starting CTC-ARCH services without rebuilding or pulling images..."
 & docker compose -f (Join-Path $projectRoot "docker-compose.yml") up -d
