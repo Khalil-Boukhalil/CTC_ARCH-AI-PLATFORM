@@ -28,7 +28,8 @@ from fastapi.responses import JSONResponse
 
 from .builders import build
 from .config import Settings
-from .filenames import build_filename, is_safe_filename
+from .editing import apply_edit, inspect_artifact
+from .filenames import build_filename, build_versioned_filename, is_safe_filename
 from .intent import detect_artifact_intent
 from .router_client import RouterSpecClient, RouterUnavailable, SpecificationError
 from .schema import ARTIFACT_TYPES, CONTENT_TYPES
@@ -166,3 +167,74 @@ async def artifact_generate(request: Request):
         "usage": result.usage,
         "summary": summarize(spec),
     }
+
+
+@app.post("/v1/artifacts/edit")
+async def artifact_edit(request: Request):
+    started = time.perf_counter()
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    if not is_authorized(request):
+        return _unauthorized()
+    try:
+        payload = await request.json()
+    except ValueError:
+        return _bad_request("Request body must be valid JSON")
+    if not isinstance(payload, dict):
+        return _bad_request("Request body must be a JSON object")
+    artifact_type = payload.get("artifact_type")
+    if artifact_type not in ARTIFACT_TYPES:
+        return _bad_request("artifact_type must be one of docx, xlsx, pptx")
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return _bad_request("messages must be a non-empty list")
+    try:
+        source = base64.b64decode(payload.get("source_base64", ""), validate=True)
+    except (ValueError, TypeError):
+        return _bad_request("source_base64 is invalid")
+    if not source or len(source) > request.app.state.settings.max_artifact_bytes or source[:2] != b"PK":
+        return _bad_request("source artifact is invalid")
+    version = payload.get("version", 2)
+    if not isinstance(version, int) or not 2 <= version <= 999:
+        return _bad_request("version must be between 2 and 999")
+    try:
+        inventory = inspect_artifact(source, artifact_type)
+    except Exception as error:
+        return _bad_request("source artifact could not be parsed", f"invalid_{artifact_type}")
+    user_headers = {key: value for key, value in request.headers.items()
+                    if key.lower().startswith("x-openwebui-") or key.lower() == "x-request-id"}
+    client: RouterSpecClient = request.app.state.spec_client
+    try:
+        plan, model_display_name, usage, attempts = await client.plan_edit(
+            artifact_type=artifact_type, inventory=inventory, messages=messages, user_headers=user_headers
+        )
+        content = apply_edit(source, plan)
+        # Parse the result again before returning it.
+        result_inventory = inspect_artifact(content, artifact_type)
+    except SpecificationError as error:
+        return JSONResponse(status_code=422, content={"error": {"message": "The model did not return a valid edit plan",
+                                                                 "type": "invalid_edit_plan", "attempts": error.attempts}})
+    except RouterUnavailable:
+        return JSONResponse(status_code=502, content={"error": {"message": "AI Router unavailable", "type": "upstream_error"}})
+    except Exception as error:
+        logger.warning(json.dumps({"event": "artifact_edit_rejected", "request_id": request_id,
+                                   "artifact_type": artifact_type, "error": type(error).__name__}))
+        return JSONResponse(status_code=422, content={"error": {"message": "Artifact edit could not be applied",
+                                                                 "type": "edit_application_error"}})
+    if len(content) > request.app.state.settings.max_artifact_bytes:
+        return JSONResponse(status_code=413, content={"error": {"message": "Edited artifact exceeds the size limit",
+                                                                 "type": "artifact_too_large"}})
+    filename = build_versioned_filename(payload.get("source_filename", "artifact"), artifact_type, version)
+    logger.info(json.dumps({"event": "artifact_edited", "request_id": request_id, "artifact_type": artifact_type,
+                            "filename": filename, "bytes": len(content), "version": version,
+                            "model_display_name": model_display_name, "usage": usage,
+                            "operations": len(plan.operations), "latency_ms": round((time.perf_counter()-started)*1000, 2),
+                            "user_id": request.headers.get("x-openwebui-user-id")}))
+    summary = ({"blocks": len(result_inventory.get("paragraphs", [])), "tables": len(result_inventory.get("tables", []))}
+               if artifact_type == "docx" else
+               {"sheets": [{"name": sheet["name"], "rows": sheet["max_row"], "columns": sheet["max_column"]}
+                           for sheet in result_inventory["sheets"]]}
+               if artifact_type == "xlsx" else {"slides": len(result_inventory["slides"])})
+    return {"artifact_type": artifact_type, "filename": filename, "content_type": CONTENT_TYPES[artifact_type],
+            "size": len(content), "content_base64": base64.b64encode(content).decode("ascii"),
+            "model_display_name": model_display_name, "attempts": attempts, "usage": usage,
+            "summary": summary, "version": version, "operation_count": len(plan.operations)}

@@ -16,7 +16,8 @@ import httpx
 from pydantic import ValidationError
 
 from .config import Settings
-from .prompts import repair_prompt, system_prompt
+from .editing import EditPlan
+from .prompts import edit_repair_prompt, edit_system_prompt, repair_prompt, system_prompt
 from .schema import LIMITS, SpecEnvelope
 
 FORWARDED_USER_HEADERS = (
@@ -169,6 +170,37 @@ class RouterSpecClient:
                     {"role": "user", "content": repair_prompt(last_errors)},
                 ]
         raise SpecificationError("model did not produce a valid artifact specification", attempts, last_errors)
+
+    async def plan_edit(
+        self, *, artifact_type: str, inventory: dict[str, Any], messages: list[dict[str, Any]],
+        user_headers: dict[str, str],
+    ) -> tuple[EditPlan, str | None, dict | None, int]:
+        inventory_json = json.dumps(inventory, ensure_ascii=False, separators=(",", ":"))
+        if len(inventory_json) > self.settings.max_context_chars:
+            inventory_json = inventory_json[: self.settings.max_context_chars]
+        conversation = [
+            {"role": "system", "content": edit_system_prompt(artifact_type, inventory_json)},
+            *_trim_context(messages, self.settings),
+        ]
+        attempts = 0
+        last_errors = ""
+        while attempts <= self.settings.spec_repair_attempts:
+            attempts += 1
+            text, model_display, usage, _ = await self._complete(conversation, user_headers)
+            try:
+                parsed = extract_json_object(text)
+                plan = EditPlan.model_validate(parsed)
+                if plan.artifact_type != artifact_type:
+                    raise ValueError("edit plan artifact type mismatch")
+                plan.typed_operations()
+                return plan, model_display, usage, attempts
+            except (ValueError, ValidationError, json.JSONDecodeError) as error:
+                last_errors = _describe(error)
+                conversation.extend([
+                    {"role": "assistant", "content": text[:20000]},
+                    {"role": "user", "content": edit_repair_prompt(last_errors)},
+                ])
+        raise SpecificationError("model did not produce a valid edit plan", attempts, last_errors)
 
 
 def _describe(error: Exception) -> str:

@@ -83,6 +83,14 @@ async def test_analysis_request_remains_analysis_and_edit_request_is_explicit(mo
 
 
 def install_openwebui_stubs(monkeypatch, source_path, session, uploads, links, updates):
+    class Files:
+        @staticmethod
+        async def get_file_by_id_and_user_id(file_id, user_id):
+            if user_id != "owner" or file_id not in {"original", "edit-1"}:
+                return None
+            version = 2 if file_id == "edit-1" else 1
+            return types.SimpleNamespace(id=file_id, meta={"data": {"ctc_image": {"version": version}}})
+
     async def get_file_content_by_id(file_id, user):
         if user.id != "owner" or file_id not in {"original", "edit-1"}:
             return None
@@ -114,6 +122,7 @@ def install_openwebui_stubs(monkeypatch, source_path, session, uploads, links, u
         "open_webui": types.ModuleType("open_webui"),
         "open_webui.models": types.ModuleType("open_webui.models"),
         "open_webui.models.chats": types.SimpleNamespace(Chats=Chats),
+        "open_webui.models.files": types.SimpleNamespace(Files=Files),
         "open_webui.routers": types.ModuleType("open_webui.routers"),
         "open_webui.routers.files": types.SimpleNamespace(
             get_file_content_by_id=get_file_content_by_id, upload_file_handler=upload_file_handler
@@ -161,6 +170,8 @@ async def test_edit_preserves_original_stores_new_file_and_sets_attribution(monk
     assert uploads[0]["id"] == "edited-new" and uploads[0]["content"] == PNG_1X1
     assert uploads[0]["user"] == "owner" and uploads[0]["process"] is False
     assert uploads[0]["metadata"]["ctc_image"]["source_file_id"] == "original"
+    assert uploads[0]["metadata"]["ctc_image"]["version"] == 2
+    assert uploads[0]["filename"] == "edited-image_v2.png"
     multipart_fields = {headers.get("name") for headers, _, _ in session.calls[0]["data"]._fields}
     assert multipart_fields == {"prompt", "image[]"}
     assert "response_format" not in multipart_fields
@@ -170,6 +181,28 @@ async def test_edit_preserves_original_stores_new_file_and_sets_attribution(monk
     assert extra["__metadata__"]["work_product_model"] == "openai/gpt-image-test"
     assert extra["__metadata__"]["work_product_type"] == "image_editing"
     assert "original image remains unchanged" in result["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_iterative_edit_versions_the_latest_result(monkeypatch, tmp_path):
+    module = load_module(monkeypatch)
+    source = tmp_path / "edit-1.png"
+    source.write_bytes(PNG_1X1)
+    session = FakeSession([FakeResponse(
+        200, {"data": [{"b64_json": base64.b64encode(PNG_1X1).decode()}]},
+        {"x-ctc-model-used": "openai/gpt-image-test"},
+    )])
+    uploads, links, updates = [], [], []
+    install_openwebui_stubs(monkeypatch, source, session, uploads, links, updates)
+    form = {"messages": [{"role": "user", "content": "Update it again and make it more real"}]}
+    extra = {"__metadata__": {"chat_id": "chat-1", "message_id": "msg-2"}}
+    user = types.SimpleNamespace(id="owner")
+    await module.chat_image_edit_handler(FakeRequest(), form, extra, user, "edit-1")
+    assert uploads[0]["filename"] == "edited-image_v3.png"
+    assert uploads[0]["metadata"]["ctc_image"] == {
+        "operation": "editing", "source_file_id": "edit-1", "model_alias": None,
+        "model_used": "openai/gpt-image-test", "version": 3,
+    }
 
 
 @pytest.mark.asyncio

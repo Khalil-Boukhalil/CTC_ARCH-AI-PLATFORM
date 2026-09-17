@@ -16,6 +16,9 @@ KEY = "artifact-internal-test-key"
 SPEC = {"spec": {"artifact_type": "xlsx", "title": "Estimate Project", "sheets": [{
     "name": "Estimate", "columns": [{"header": "Item", "format": "text"}, {"header": "Amount", "format": "currency"}],
     "rows": [["Concrete", 42500], ["Masonry", 18750]], "totals": {"Amount": "sum"}}]}}
+EDIT_PLAN = {"artifact_type": "xlsx", "operations": [
+    {"op": "multiply_range", "sheet": "Estimate", "range": "B2:B3", "factor": 1.05}
+]}
 
 
 def router_stub(replies):
@@ -92,6 +95,31 @@ async def test_generate_returns_real_xlsx_and_forwards_user_headers(client):
     assert call["headers"]["x-openwebui-user-id"] == "emp-1" and call["headers"]["x-request-id"] == "req-9"
     assert call["payload"]["messages"][0]["role"] == "system"
     assert "Create an Excel estimate" in call["payload"]["messages"][-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_edit_returns_new_version_without_mutating_source(client):
+    http, settings = client
+    from openpyxl import Workbook
+    workbook = Workbook(); sheet = workbook.active; sheet.title = "Estimate"
+    sheet.append(["Item", "Rate"]); sheet.append(["Labour", 100]); sheet.append(["Plant", 200])
+    buffer = io.BytesIO(); workbook.save(buffer); source = buffer.getvalue()
+    calls = install_router(settings, [json.dumps(EDIT_PLAN)])
+    response = await http.post(
+        "/v1/artifacts/edit",
+        json={"artifact_type": "xlsx", "messages": [{"role": "user", "content": "Increase the rates by 5%"}],
+              "source_base64": base64.b64encode(source).decode(), "source_filename": "BOQ_v1.xlsx", "version": 2},
+        headers={"Authorization": f"Bearer {KEY}", "X-OpenWebUI-User-Id": "emp-1"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json(); edited = load_workbook(io.BytesIO(base64.b64decode(body["content_base64"])))
+    original = load_workbook(io.BytesIO(source))
+    assert body["filename"] == "BOQ_v2.xlsx" and body["version"] == 2
+    assert edited["Estimate"]["B2"].value == 105 and edited["Estimate"]["B3"].value == 210
+    assert original["Estimate"]["B2"].value == 100
+    assert calls[0]["payload"]["model"] == "ctc-claude-opus"
+    assert calls[0]["path"] == "/v1/artifacts/completions"
+    assert "edit planner" in calls[0]["payload"]["messages"][0]["content"]
 
 
 @pytest.mark.asyncio

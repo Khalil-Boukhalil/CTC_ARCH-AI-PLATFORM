@@ -1,0 +1,51 @@
+diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/middleware.py
+--- a/backend/open_webui/utils/middleware.py
++++ b/backend/open_webui/utils/middleware.py
+@@ -139,6 +139,7 @@ from open_webui.utils.session_pool import get_session
+ from open_webui.utils import ctc_artifacts
+ from open_webui.utils import ctc_images
++from open_webui.utils import ctc_continuity
+ from starlette.responses import JSONResponse, Response, StreamingResponse
+ 
+ logging.basicConfig(stream=sys.stdout, level=GLOBAL_LOG_LEVEL)
+@@ -2586,12 +2587,24 @@ async def process_chat_payload(request, form_data, user, metadata, model):
+ 
+     features = form_data.pop('features', None) or {}
+ 
++    active_artifact = await ctc_continuity.resolve_active_artifact(form_data, metadata, user)
+     image_refs = await ctc_images.conversation_image_references(form_data, metadata, user)
+     image_operation = await ctc_images.detect_image_operation(
+         get_session, form_data, has_image=bool(image_refs),
+         internal=getattr(request.state, 'internal', False) is True,
+     )
++    latest_prompt = ctc_images.latest_user_text(form_data.get('messages', []))
++    if (
++        getattr(request.state, 'internal', False) is not True
++        and active_artifact
++        and active_artifact.get('artifact_type') == 'image'
++        and ctc_continuity.is_modification(
++            latest_prompt, 'image', active_artifact.get('previous_user_texts')
++        )
++    ):
++        image_operation = 'image_editing'
++        image_refs = [active_artifact['id']]
+ 
+     # CTC-ARCH automatic modality dispatch. Open WebUI's native image handler
+     # performs generation, storage, message association and UI event emission.
+@@ -2637,6 +2650,15 @@ async def process_chat_payload(request, form_data, user, metadata, model):
+             form_data = await ctc_artifacts.chat_artifact_generation_handler(
+                 request, form_data, extra_params, user, artifact_verdict
+             )
++        elif (
++            getattr(request.state, 'internal', False) is not True
++            and active_artifact
++            and active_artifact.get('artifact_type') in {'docx', 'xlsx', 'pptx'}
++            and ctc_continuity.is_modification(
++                latest_prompt, active_artifact['artifact_type'], active_artifact.get('previous_user_texts')
++            )
++        ):
++            form_data = await ctc_artifacts.chat_artifact_edit_handler(
++                request, form_data, extra_params, user, active_artifact
++            )
+ 
+     extra_params['__features__'] = features

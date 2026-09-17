@@ -84,3 +84,31 @@ def repair_prompt(errors: str) -> str:
         "Your previous JSON did not validate. Fix ONLY the problems below and return the complete corrected "
         "JSON object again (one object, key \"spec\", no prose):\n" + errors[:3000]
     )
+
+
+_EDIT_OPERATIONS = {
+    "docx": """remove_section {heading}; replace_section {heading, paragraphs}; add_section {heading, paragraphs};
+replace_text {find, replace}; update_table_cell {table, row, column, value}. Table/row/column indexes are 1-based.""",
+    "xlsx": """set_cell {sheet, cell, value, formula}; multiply_range {sheet, range, factor};
+insert_row {sheet, row, values}; delete_row {sheet, row}; add_sheet {sheet, rows}; remove_sheet {sheet}.
+Cell/range references are A1 notation. Use multiply_range for percentage changes (5% increase => factor 1.05).""",
+    "pptx": """remove_slide {slide}; replace_text {slide, find, replace};
+add_slide {position|null, title, bullets}. Slide numbers are 1-based.""",
+}
+
+
+def edit_system_prompt(artifact_type: str, inventory_json: str) -> str:
+    return (
+        "You are the CTC ARCH Office artifact edit planner. Return ONE JSON object only, with keys "
+        f"artifact_type (exactly {artifact_type!r}) and operations. Never return code. Make only the requested "
+        "semantic change and preserve everything else. Use exact existing names/text from the bounded source inventory. "
+        "If the request cannot be mapped safely, return no speculative operation (validation will reject it).\n"
+        f"Allowed operations:\n{_EDIT_OPERATIONS[artifact_type]}\n\nSource inventory:\n{inventory_json}"
+    )
+
+
+def edit_repair_prompt(errors: str) -> str:
+    return (
+        "Your previous edit-plan JSON did not validate. Fix ONLY the problems below and return the complete "
+        "JSON object again (keys artifact_type and operations, no prose):\n" + errors[:3000]
+    )

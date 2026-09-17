@@ -232,6 +232,7 @@ async def chat_image_edit_handler(
 ) -> dict:
     """Edit one owner-accessible image, upload a new version, and keep narration separate."""
     from open_webui.models.chats import Chats
+    from open_webui.models.files import Files
     from open_webui.routers.files import get_file_content_by_id, upload_file_handler
     from open_webui.utils.misc import add_or_update_system_message
     from open_webui.utils.session_pool import get_session
@@ -247,6 +248,13 @@ async def chat_image_edit_handler(
     if emitter:
         await emitter({"type": "status", "data": {"description": "Editing image", "done": False}})
     try:
+        source_record = await Files.get_file_by_id_and_user_id(source_id, user.id)
+        if not source_record:
+            raise RuntimeError("source image is unavailable")
+        source_meta = source_record.meta if isinstance(source_record.meta, dict) else {}
+        source_data = source_meta.get("data") if isinstance(source_meta.get("data"), dict) else source_meta
+        source_marker = source_data.get("ctc_image", {}) if isinstance(source_data, dict) else {}
+        version = int(source_marker.get("version", 1) or 1) + 1
         file_response = await get_file_content_by_id(source_id, user)
         if not isinstance(file_response, FileResponse):
             raise RuntimeError("source image is unavailable")
@@ -261,7 +269,7 @@ async def chat_image_edit_handler(
             source_content_type=source_type,
             user_headers=user_identity_headers(user, chat_id),
         )
-        filename = f"edited-image{result['extension']}"
+        filename = f"edited-image_v{version}{result['extension']}"
         upload = UploadFile(
             file=io.BytesIO(result["content"]), filename=filename,
             headers={"content-type": result["content_type"]},
@@ -271,6 +279,7 @@ async def chat_image_edit_handler(
             "source_file_id": source_id,
             "model_alias": result.get("model_alias"),
             "model_used": result.get("model_used"),
+            "version": version,
         }
         file_item = await upload_file_handler(
             request, file=upload,
@@ -302,6 +311,7 @@ async def chat_image_edit_handler(
             "event": "ctc_image_edit_attached", "source_file_id": source_id,
             "edited_file_id": file_item.id, "chat_id": chat_id, "message_id": message_id,
             "user_id": user.id, "model_used": result.get("model_used"),
+            "version": version,
         }))
     except Exception as error:
         reason = str(error) if isinstance(error, RuntimeError) else type(error).__name__

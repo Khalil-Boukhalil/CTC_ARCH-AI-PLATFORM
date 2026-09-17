@@ -15,6 +15,7 @@ import types
 from pathlib import Path
 
 import pytest
+from starlette.responses import FileResponse
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "backend" / "open_webui" / "utils" / "ctc_artifacts.py"
@@ -148,7 +149,12 @@ def test_download_control_uses_native_authenticated_file_api():
 
 
 # ------------------------------------------------------------------ handler with stubbed Open WebUI
-def install_openwebui_stubs(monkeypatch, uploads, links, session):
+def install_openwebui_stubs(monkeypatch, uploads, links, session, source_path=None):
+    async def get_file_content_by_id(file_id, user):
+        if source_path is None or user.id != "emp-1":
+            return None
+        return FileResponse(source_path)
+
     async def upload_file_handler(request, file, metadata, process, user):
         uploads.append({"filename": file.filename, "content": file.file.read(), "metadata": metadata, "process": process, "user": user.id,
                         "content_type": file.headers.get("content-type")})
@@ -175,7 +181,9 @@ def install_openwebui_stubs(monkeypatch, uploads, links, session):
         "open_webui.models": types.ModuleType("open_webui.models"),
         "open_webui.models.chats": types.SimpleNamespace(Chats=Chats),
         "open_webui.routers": types.ModuleType("open_webui.routers"),
-        "open_webui.routers.files": types.SimpleNamespace(upload_file_handler=upload_file_handler),
+        "open_webui.routers.files": types.SimpleNamespace(
+            upload_file_handler=upload_file_handler, get_file_content_by_id=get_file_content_by_id
+        ),
         "open_webui.utils": types.ModuleType("open_webui.utils"),
         "open_webui.utils.ctc_images": types.SimpleNamespace(
             record_work_product_attribution=record_work_product_attribution
@@ -258,6 +266,65 @@ async def test_each_office_artifact_attributes_the_planning_model(monkeypatch, a
     )
     assert extra["__metadata__"]["work_product_model"] == "Claude Opus 5"
     assert extra["__metadata__"]["work_product_type"] == artifact_type
+
+
+@pytest.mark.parametrize(
+    ("artifact_type", "content_type"),
+    [
+        ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("xlsx", XLSX_TYPE),
+        ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_office_edit_versions_source_links_owner_and_attributes_specialist(
+    monkeypatch, tmp_path, artifact_type, content_type
+):
+    module = load_module(monkeypatch)
+    source = b"PK\x03\x04" + b"original-office" * 10
+    edited = b"PK\x03\x04" + b"edited-office" * 10
+    source_path = tmp_path / f"source.{artifact_type}"; source_path.write_bytes(source)
+    session = FakeSession({"edit": (200, {
+        "content_type": content_type, "content_base64": base64.b64encode(edited).decode(),
+        "filename": f"source_v2.{artifact_type}", "model_display_name": "Claude Opus 5",
+        "summary": {}, "attempts": 1, "version": 2,
+    })})
+    uploads, links, events = [], [], []
+    install_openwebui_stubs(monkeypatch, uploads, links, session, source_path)
+
+    async def emitter(event): events.append(event)
+
+    user = types.SimpleNamespace(id="emp-1", name="E", email="e@x", role="user")
+    form = {"messages": [{"role": "user", "content": "Update the previous file"}]}
+    extra = {"__metadata__": {"chat_id": "chat-1", "message_id": "msg-2"}, "__event_emitter__": emitter}
+    active = {"id": "source-file", "name": f"source.{artifact_type}", "artifact_type": artifact_type,
+              "meta": {"data": {"ctc_artifact": {"version": 1}}}}
+    result = await module.chat_artifact_edit_handler(FakeRequest(), form, extra, user, active)
+    assert source_path.read_bytes() == source
+    assert uploads[0]["content"] == edited and uploads[0]["user"] == "emp-1"
+    marker = uploads[0]["metadata"]["ctc_artifact"]
+    assert marker["source_file_id"] == "source-file" and marker["version"] == 2
+    assert links == [("chat-1", "msg-2", ["file-123"], "emp-1")]
+    assert extra["__metadata__"]["work_product_model"] == "Claude Opus 5"
+    assert extra["__metadata__"]["work_product_type"] == artifact_type
+    assert session.calls[0]["json"]["source_filename"] == f"source.{artifact_type}"
+    assert any(event["type"] == "files" for event in events)
+    assert "source_v2" in result["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_uploaded_office_file_starts_version_two_and_non_owner_is_denied(monkeypatch, tmp_path):
+    module = load_module(monkeypatch)
+    source_path = tmp_path / "uploaded.docx"; source_path.write_bytes(b"PK\x03\x04source")
+    session = FakeSession({})
+    uploads, links = [], []
+    install_openwebui_stubs(monkeypatch, uploads, links, session, source_path)
+    active = {"id": "uploaded", "name": "uploaded.docx", "artifact_type": "docx", "meta": {}}
+    form = {"messages": [{"role": "user", "content": "remove conclusion"}]}
+    extra = {"__metadata__": {"chat_id": "chat", "message_id": "msg"}}
+    stranger = types.SimpleNamespace(id="stranger")
+    await module.chat_artifact_edit_handler(FakeRequest(), form, extra, stranger, active)
+    assert uploads == [] and links == [] and session.calls == []
 
 
 @pytest.mark.asyncio

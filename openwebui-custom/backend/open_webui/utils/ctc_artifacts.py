@@ -20,11 +20,13 @@ resolved lazily so the pure logic can be unit-tested outside the image.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
 import logging
 import os
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 log = logging.getLogger(__name__)
@@ -164,6 +166,34 @@ async def request_artifact(
     return body
 
 
+async def request_artifact_edit(
+    session_factory: Callable[[], Awaitable[Any]], *, artifact_type: str, messages: list[dict],
+    source: bytes, source_filename: str, version: int, user_headers: dict[str, str],
+) -> dict:
+    import aiohttp
+
+    session = await session_factory()
+    headers = {"Authorization": f"Bearer {CTC_ARTIFACT_SERVICE_API_KEY}", **user_headers}
+    async with session.post(
+        f"{CTC_ARTIFACT_SERVICE_BASE_URL}/v1/artifacts/edit",
+        json={"artifact_type": artifact_type, "messages": messages,
+              "source_base64": base64.b64encode(source).decode("ascii"),
+              "source_filename": source_filename, "version": version},
+        headers=headers, timeout=aiohttp.ClientTimeout(total=GENERATE_TIMEOUT_SECONDS),
+    ) as response:
+        body = await response.json(content_type=None)
+        if response.status != 200:
+            reason = "invalid edit plan" if response.status == 422 else f"service error {response.status}"
+            raise RuntimeError(reason)
+    content_type = body.get("content_type")
+    if content_type != ALLOWED_CONTENT_TYPES.get(artifact_type): raise RuntimeError("unexpected content type")
+    try: content = base64.b64decode(body.get("content_base64", ""), validate=True)
+    except (ValueError, TypeError) as error: raise RuntimeError("undecodable artifact payload") from error
+    if not content or len(content) > CTC_ARTIFACT_MAX_BYTES or content[:2] != b"PK": raise RuntimeError("artifact payload rejected")
+    body["_content"] = content
+    return body
+
+
 def user_identity_headers(user: Any, chat_id: str | None) -> dict[str, str]:
     headers = {
         "X-OpenWebUI-User-Id": str(getattr(user, "id", "") or ""),
@@ -209,7 +239,7 @@ async def chat_artifact_generation_handler(request, form_data: dict, extra_param
             request, file=upload,
             metadata={"chat_id": chat_id, "message_id": message_id, "ctc_artifact": {
                 "artifact_type": artifact_type, "model_display_name": body.get("model_display_name"),
-                "summary": body.get("summary"), "attempts": body.get("attempts")}},
+                "summary": body.get("summary"), "attempts": body.get("attempts"), "version": 1}},
             process=False, user=user,
         )
         if chat_id and message_id and file_item and file_item.id:
@@ -236,5 +266,68 @@ async def chat_artifact_generation_handler(request, form_data: dict, extra_param
             await emitter({"type": "status", "data": {"description": f"Could not create the {label}", "done": True}})
         context = artifact_failure_context(artifact_type, reason)
 
+    form_data["messages"] = add_or_update_system_message(context, form_data["messages"])
+    return form_data
+
+
+async def chat_artifact_edit_handler(request, form_data: dict, extra_params: dict, user, active: dict) -> dict:
+    """Owner-check, edit, version, store and attach an existing Office artifact."""
+    from open_webui.models.chats import Chats
+    from open_webui.routers.files import get_file_content_by_id, upload_file_handler
+    from open_webui.utils.ctc_images import record_work_product_attribution
+    from open_webui.utils.misc import add_or_update_system_message
+    from open_webui.utils.session_pool import get_session
+    from starlette.datastructures import UploadFile
+    from starlette.responses import FileResponse
+
+    metadata = extra_params.get("__metadata__", {}) or {}
+    chat_id, message_id = metadata.get("chat_id"), metadata.get("message_id")
+    emitter = extra_params.get("__event_emitter__")
+    artifact_type, source_id = active["artifact_type"], active["id"]
+    label = ARTIFACT_LABELS[artifact_type]
+    data = active.get("meta", {}).get("data", {}) if isinstance(active.get("meta"), dict) else {}
+    marker = data.get("ctc_artifact", {}) if isinstance(data, dict) else {}
+    version = int(marker.get("version", 1) or 1) + 1
+    if emitter: await emitter({"type": "status", "data": {"description": f"Updating {label}", "done": False}})
+    try:
+        response = await get_file_content_by_id(source_id, user)
+        if not isinstance(response, FileResponse): raise RuntimeError("source artifact is unavailable")
+        source = await asyncio.to_thread(Path(response.path).read_bytes)
+        body = await request_artifact_edit(
+            get_session, artifact_type=artifact_type, messages=form_data.get("messages", []), source=source,
+            source_filename=active["name"], version=version, user_headers=user_identity_headers(user, chat_id),
+        )
+        content, filename = body["_content"], safe_filename(body.get("filename"), artifact_type)
+        upload = UploadFile(file=io.BytesIO(content), filename=filename,
+                            headers={"content-type": ALLOWED_CONTENT_TYPES[artifact_type]})
+        edit_marker = {"artifact_type": artifact_type, "operation": "editing", "source_file_id": source_id,
+                       "version": version, "model_display_name": body.get("model_display_name"),
+                       "summary": body.get("summary"), "attempts": body.get("attempts")}
+        file_item = await upload_file_handler(
+            request, file=upload, metadata={"chat_id": chat_id, "message_id": message_id, "ctc_artifact": edit_marker},
+            process=False, user=user,
+        )
+        if chat_id and message_id and file_item and file_item.id:
+            await Chats.insert_chat_files(chat_id=chat_id, message_id=message_id, file_ids=[file_item.id], user_id=user.id)
+        await record_work_product_attribution(
+            chats=Chats, emitter=emitter, chat_id=chat_id, message_id=message_id, user_id=user.id,
+            model_used=body.get("model_display_name"), work_product_type=artifact_type, metadata=metadata,
+        )
+        url = request.app.url_path_for("get_file_content_by_id", id=file_item.id)
+        if emitter:
+            await emitter({"type": "status", "data": {"description": f"{label} updated", "done": True}})
+            payload = file_event_payload(file_item, url, ALLOWED_CONTENT_TYPES[artifact_type], len(content), artifact_type)
+            payload["meta"]["ctc_artifact"] = edit_marker
+            await emitter({"type": "files", "data": {"files": [payload]}})
+        context = artifact_context(artifact_type, filename, body.get("model_display_name"))
+        log.info(json.dumps({"event": "ctc_artifact_edit_attached", "artifact_type": artifact_type,
+                             "source_file_id": source_id, "file_id": file_item.id, "version": version,
+                             "chat_id": chat_id, "user_id": user.id, "model_display_name": body.get("model_display_name")}))
+    except Exception as error:
+        reason = str(error) if isinstance(error, RuntimeError) else type(error).__name__
+        log.warning(json.dumps({"event": "ctc_artifact_edit_failed", "artifact_type": artifact_type,
+                                "source_file_id": source_id, "reason": reason, "chat_id": chat_id}))
+        if emitter: await emitter({"type": "status", "data": {"description": f"Could not update the {label}", "done": True}})
+        context = artifact_failure_context(artifact_type, reason)
     form_data["messages"] = add_or_update_system_message(context, form_data["messages"])
     return form_data

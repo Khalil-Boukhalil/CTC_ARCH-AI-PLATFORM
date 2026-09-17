@@ -20,6 +20,7 @@ diff --git a/backend/open_webui/routers/images.py b/backend/open_webui/routers/i
 +                    'operation': 'generation',
 +                    'model_alias': trusted_model_alias,
 +                    'model_used': trusted_model_used,
++                    'version': 1,
 +                }
 +                stored_metadata = {**data, **metadata, 'ctc_image': execution_metadata}
 +                # The CTC Router ignores the Open WebUI request model and returns
