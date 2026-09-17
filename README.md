@@ -1,261 +1,334 @@
-# CTC-ARCH AI local platform
+# CTC ARCH AI Platform
 
-The complete local platform is exposed through Caddy on one hostname:
+An internal multi-model AI platform for CTC ARCH. It gives employees secure,
+governed access to AI models through one workspace, with benchmark-driven model
+routing, Office document and image workflows, per-employee cost controls and
+company-level administration.
 
-```text
-Browser: http://ai.ctc-arch.local
-                 |
-               Caddy
-        +--------+---------+
-        |        |         |
-        /      /admin/  /admin-api/
-    Open WebUI  React     FastAPI
-        |                    |
-   CTC-ARCH Router           |
-        |                    |
-        +---- LiteLLM -------+---- PostgreSQL
-                             +---- Collaboration V1
-                                      |
-                                    Redis
-                 |
-               Ollama
+> **Status:** pre-pilot. Security hardening and backup/restore validation are
+> complete; deployment to the dedicated company host and the controlled employee
+> pilot have not started yet. See [Deployment status](#deployment-status).
+
+## Contents
+
+- [Main features](#main-features)
+- [Architecture](#architecture)
+- [AI Router V2](#ai-router-v2)
+- [Artifact workflows](#artifact-workflows)
+- [Cost governance](#cost-governance)
+- [Security](#security)
+- [Backup and recovery](#backup-and-recovery)
+- [Testing](#testing)
+- [Deployment status](#deployment-status)
+- [Technology stack](#technology-stack)
+- [Repository and branches](#repository-and-branches)
+- [Security notice](#security-notice)
+- [Documentation](#documentation)
+
+## Main features
+
+| Area | Capabilities |
+|---|---|
+| Workspace | Multi-user authenticated AI workspace (customised Open WebUI); one employee-facing model entry, `CTC-ARCH Auto`; shared collaboration projects |
+| Models | Multi-model access through LiteLLM (OpenAI direct; Anthropic Claude, Google Gemini and Qwen via OpenRouter) |
+| Routing | Benchmark-driven AI Router V2 with automatic model selection and one fallback attempt per request |
+| Documents | DOCX, XLSX and PPTX generation and editing, with new versions on every edit |
+| Images | Image generation and editing; HEIC/HEIF and other mobile photos normalised before editing |
+| Continuity | Artifact Continuity: natural follow-up edits apply to the latest work product |
+| Ownership | Server-side user and file ownership isolation; model/work-product attribution on every result |
+| Costs | Actual API cost tracking; per-employee, per-model, per-provider and per-work-type analytics |
+| Budgets | Company and per-employee monthly budgets, warning thresholds, automatic blocking of paid requests, protection against concurrent overspend |
+| Administration | Administrative cost dashboard, budget audit log, usage and collaboration analytics |
+| Platform security | Authenticated service-to-service calls, trusted identity propagation, request sanitisation, internal network isolation |
+| Operations | Automated backups with checksums, encrypted secret escrow, validated isolated restore, recorded update/rollback workflow, Docker Compose deployment |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    E[Employee browser] -->|HTTPS| C[Caddy reverse proxy]
+    C --> W[Open WebUI<br/>customised]
+    C --> D[Admin Dashboard<br/>React]
+    C --> A[Admin API<br/>FastAPI]
+    W --> S[Artifact Service<br/>DOCX / XLSX / PPTX]
+    W --> R
+    S --> R[AI Router<br/>budget enforcement<br/>+ Router V2]
+    R --> L[LiteLLM gateway]
+    L --> P[(AI providers)]
+    L --> PG[(PostgreSQL)]
+    R --> PG
+    A --> PG
+    A --> RD[(Redis)]
+    A --> W
+    J[Collaboration worker] --> R
 ```
 
-- `http://ai.ctc-arch.local/` - Open WebUI
-- `http://ai.ctc-arch.local/admin/` - CTC-ARCH Admin Dashboard
-- `http://ai.ctc-arch.local/admin-api/` - FastAPI Admin API
+Request path for a paid AI call:
 
-The exact `/admin` route still belongs to Open WebUI's built-in Admin Panel.
-The trailing-slash `/admin/` route is the CTC-ARCH usage dashboard. LiteLLM,
-PostgreSQL, and Redis have no host ports and remain on the private Compose network.
+1. The employee signs in to Open WebUI through Caddy.
+2. Open WebUI (or the Artifact Service, for Office files) calls the AI Router with an
+   internal service credential and the authenticated employee identity.
+3. The AI Router checks the company and employee budgets, then Router V2 selects the
+   model for chat requests (images and Office planning use dedicated configured models).
+4. LiteLLM calls the provider and records the actual cost against the employee.
 
-## One-time Windows setup
+| Component | Responsibility |
+|---|---|
+| Caddy | Single entry point; TLS termination; routes `/`, `/admin/`, `/admin-api/` |
+| Open WebUI | Authentication, chats, files, image workflows, Artifact Continuity (CTC patches on a pinned upstream release) |
+| Artifact Service | Validated Office file specifications and safe edit plans rendered with python-docx, openpyxl and python-pptx |
+| AI Router | Service authentication, budget admission, Router V2 decisions, fallback, sanitised upstream calls |
+| LiteLLM | Provider gateway, model aliases, spend logging |
+| Admin API | Usage and cost analytics, budget configuration, audit log, collaboration backend |
+| Admin Dashboard | Administrator console, including **AI Costs & Limits** |
+| PostgreSQL | LiteLLM spend history, collaboration data, budgets and audit records |
+| Redis | Transient collaboration presence and real-time messaging |
 
-Open Notepad as Administrator, edit `C:\Windows\System32\drivers\etc\hosts`, and add:
+Internal services communicate on a private Docker network. Only the reverse proxy
+publishes host ports (HTTP for redirect, HTTPS); PostgreSQL, Redis, LiteLLM, the AI
+Router, the Admin API, the Artifact Service and Open WebUI are not reachable directly
+from the LAN.
 
-```text
-127.0.0.1 ai.ctc-arch.local
-```
+## AI Router V2
 
-Prepare the ignored local configuration and persistent Open WebUI signing key:
+Employees do not choose a model. The router classifies each request and chooses the
+model with the best measured fit:
+
+- **Task category**: a deterministic classifier aligned with the benchmark categories
+  (general, professional writing, construction, estimating/QS, architecture and design,
+  document analysis, Excel/data, vision, complex reasoning, coding/automation).
+- **Complexity**: the Complexity Engine V2 scores reasoning, constraints, context,
+  artifacts, computation, task depth, risk and judgment into four difficulty classes.
+- **Evidence-based selection**: candidates are scored from benchmark evidence for the
+  category and difficulty (quality, reliability, suitability, cost efficiency, latency
+  efficiency), with a quality gate and difficulty-dependent weights, so simple
+  requests favour fast, economical models and difficult ones favour quality.
+- **Fallback**: if the selected model fails with a retryable error, the next-best
+  eligible model is tried once. The model that actually answered is shown to the
+  employee and recorded for analytics.
+
+The evidence comes from the CTC ARCH model benchmark: **50 synthetic cases × 8 model
+configurations = 400 canonical observations** (`benchmarks/`,
+`ai-router/router/data/model_evidence_v1.json`).
+
+Measured difficulty-classification results, as documented in
+[docs/intelligent-routing-v2.md](docs/intelligent-routing-v2.md):
+
+| Metric | Router V1 | Router V2 |
+|---|---|---|
+| Difficulty accuracy, 50 benchmark cases | 52.0% | 64.0% |
+| Leave-one-out cross-validated accuracy | — | 58.0% |
+| Held-out CTC set (20 cases), exact | 40.0% | 60.0% |
+| Held-out CTC set, within one class | 70% | 95% |
+
+The documented 70% exact-accuracy target was not reached; residual errors are mostly
+one class too high, which routes to a stronger model rather than a weaker one. V2 is
+selected with `INTELLIGENT_ROUTING_VERSION=v2` and is the configured production profile.
+Budget enforcement only allows or blocks a decision; it never changes Router V2 scoring.
+
+## Artifact workflows
+
+### Documents
+
+Explicit requests such as *"Create an Excel BOQ from this information"* produce a real
+`.docx`, `.xlsx` or `.pptx` attached to the reply. A specialist model returns a
+structured specification that is strictly validated (unknown fields rejected, formula
+whitelist, size limits) and then rendered by the Artifact Service; model output is never
+executed as code. Edits (*"Increase all rates by 5%"*) are applied as validated operations
+on the existing file and saved as a new version (`_v2`, `_v3`, …). The original is kept.
+
+### Images
+
+- Generation through the configured image model.
+- Editing of generated or uploaded images, saved as a new version.
+- Mobile photos (HEIC/HEIF, WebP, EXIF-rotated images) are normalised to a
+  provider-compatible format before editing.
+
+### Artifact Continuity
+
+Employees can keep working on the latest result in natural language:
+
+> "Remove section 2.2 as well."
+>
+> "Make the image more realistic."
+
+The platform resolves the active work product from the conversation (explicit file
+name, current attachment, latest generated or uploaded file) and applies the change to
+that file. Resolution only considers files owned by the requesting employee; references
+to other users' files are ignored. Each edited result records its source file, version,
+chat and the model that produced it.
+
+## Cost governance
+
+- **Source of truth:** the actual cost LiteLLM records for each successful provider
+  call. Costs are not estimated from message length.
+- **Budgets:** a company monthly budget and per-employee monthly budgets (individual or
+  company default), plus a company-wide pause and per-employee paid-access switch.
+- **Warning threshold:** configurable (default 80%). Status is shown as text —
+  Normal, Warning, Blocked, No limit, Paid AI off.
+- **Hard enforcement:** budgets are checked server-side before every paid provider
+  call: chat (including fallback), image generation, image editing and Office planning.
+  A blocked employee sees a clear message; no provider call is made.
+- **Concurrency:** budget admission is serialised and reserves a small hold for requests
+  still in flight, so simultaneous requests cannot all spend the same remaining balance.
+  The last request admitted before a limit can exceed it by at most its own cost.
+- **Periods:** calendar months (UTC by default). A new month starts a new budget period;
+  history is never deleted.
+- **Analytics:** spend by employee, model, provider and work type; daily trend; 12-month
+  history; blocked requests with reasons.
+- **Audit:** every administrative budget change records the administrator, action,
+  target, previous value, new value and time.
+
+Details: [docs/cost-budgets-v1.md](docs/cost-budgets-v1.md).
+
+## Security
+
+- **Authenticated users:** every workspace and API action requires an Open WebUI
+  session; self-signup is disabled.
+- **Ownership:** chats, uploads, generated artifacts and edits are enforced server-side
+  per user; file identifiers cannot be used to reach another user's data.
+- **Admin authorization:** administrator APIs verify the live administrator role on the
+  server for every request.
+- **Service authentication:** internal services authenticate to the AI Router with a
+  dedicated internal credential; the LiteLLM credential is held only by the router and
+  LiteLLM.
+- **Trusted identity propagation:** employee identity is derived from the authenticated
+  session, not from client-supplied headers or request fields.
+- **Request sanitisation:** gateway control fields are removed before requests reach the
+  provider gateway.
+- **Network isolation:** internal services are reachable only on the private Docker
+  network.
+- **Secrets:** kept outside source control; not included in routine backups.
+
+The protections are covered by automated tests, including a disposable end-to-end
+attack suite. Summary: [docs/security-hardening.md](docs/security-hardening.md).
+
+## Backup and recovery
+
+- Nightly automated backup (Windows Task Scheduler) with a retention of 14 backups.
+- PostgreSQL (spend history, collaboration, budgets, audit) as a consistent dump.
+- Open WebUI database snapshot and all uploaded/generated files, with a per-file
+  SHA-256 inventory; collaboration files; reverse-proxy TLS state; platform configuration.
+- A manifest with checksums and record counts for every backup.
+- Service secrets excluded from routine backups and kept in a passphrase-encrypted
+  escrow bundle (AES-256-GCM).
+- A restore drill that restores a backup into isolated, temporary resources, starts the
+  restored application, and verifies through its APIs that every chat and file is
+  readable by its owner with matching checksums, that ownership is preserved, and that
+  spend, budget and audit data match the backup.
+
+The restore drill has been run successfully against the current backups. Procedures:
+[docs/operations-recovery.md](docs/operations-recovery.md).
+
+## Testing
+
+Latest verified results on `experiment/artifact-generation-v1`:
+
+| Suite | Result |
+|---|---|
+| AI Router (includes Router V2 regression) | 153 passed |
+| Admin API | 87 passed |
+| Artifact Service | 81 passed |
+| Open WebUI continuity and image modules | 65 passed |
+| Admin Dashboard | 6 passed |
+| Disposable end-to-end stack | 117 / 117 checks |
+
+Coverage includes Router V2 regression, budget enforcement (including concurrency and
+month rollover, against a disposable PostgreSQL), cost attribution, admin authorization,
+service authentication, user and file isolation, identity forging, DOCX/XLSX/PPTX
+generation and editing, image generation and editing, HEIC normalisation, Artifact
+Continuity, and backup/restore validation. Provider calls are mocked or replaced by a
+recording fake; the automated suites make no paid API calls.
+
+These are automated and pre-pilot results; the platform has not yet been validated by
+employees in production use.
 
 ```powershell
-Copy-Item .env.example .env
-# Edit .env and replace every placeholder.
-.\scripts\init-openwebui-secret.ps1
+cd ai-router;          py -3.12 -m pytest -q
+cd admin-api;          py -3.12 -m pytest -q tests
+cd artifact-service;   .venv\Scripts\python -m pytest -q
+py -3.12 -m pytest -q openwebui-custom/tests
+cd admin-dashboard;    npm test
+.\scripts\security\e2e\Run-SecurityE2E.ps1        # disposable stack, no provider keys
+.\scripts\backup\Test-CTCArchRestore.ps1 -BackupPath <backup folder>
 ```
 
-For this existing installation, keep the current `.env` and
-`.openwebui_secret_key`; replacing the signing key invalidates existing sessions.
-Neither file is committed.
+The 15 PostgreSQL-backed router budget tests (included in the 153) and the database-backed
+Admin API tests run only when `BUDGET_TEST_DATABASE_URL` points at a disposable
+database; otherwise they are skipped (see [docs/cost-budgets-v1.md](docs/cost-budgets-v1.md)).
 
-## Start
+## Deployment status
 
-```powershell
-cd C:\Users\Khalil\Desktop\CTC_ARCH
-docker compose up -d --build
-docker compose ps
-```
+| Current | Next |
+|---|---|
+| Local Docker Compose deployment working | Deployment to a dedicated CTC ARCH company host |
+| LAN access validated on the development host | Company internal DNS name |
+| Backup and isolated restore validated | Trusted HTTPS for all employee devices |
+| Production security hardening completed | Controlled employee pilot |
+| Update and rollback workflow tested | Pilot feedback and fixes |
+| | Stable production release |
 
-The dashboard Docker image serves the reviewed `admin-dashboard/dist` production
-bundle with Nginx. Run `npm test` and `npm run build` after dashboard source
-changes, then include the updated bundle with the corresponding source change.
-This keeps pilot deployment builds deterministic without downloading npm
-packages inside Docker.
+The company-host procedure, requirements and open decisions are in
+[docs/company-host-deployment.md](docs/company-host-deployment.md).
 
-Do not use `docker compose down -v`: the named volumes contain Open WebUI and
-PostgreSQL data.
+## Technology stack
 
-The existing external volume named `open-webui` is mounted at
-`/app/backend/data`. The existing Compose volume
-`ctc_arch_litellm_postgres_data` remains attached to PostgreSQL.
+| Layer | Technology |
+|---|---|
+| Workspace | Open WebUI 0.11.0 (pinned upstream, CTC patches and modules) |
+| Services | Python 3.12, FastAPI, Pydantic, httpx, asyncpg, psycopg2, Alembic |
+| Documents | python-docx, openpyxl, python-pptx; Pillow and pillow-heif for images |
+| AI gateway | LiteLLM (pinned image) |
+| Data | PostgreSQL, Redis (pinned images) |
+| Admin console | React 19, Vite, Recharts, served by Nginx |
+| Edge | Caddy 2 |
+| Runtime | Docker, Docker Compose |
+| Operations | PowerShell scripts, Windows Task Scheduler |
+| Tests | pytest, pytest-asyncio, Node test runner |
 
-## Authentication
+## Repository and branches
 
-The dashboard sends same-origin requests with the browser's Open WebUI HttpOnly
-`token` cookie. FastAPI forwards the token server-to-server to Open WebUI's
-`/api/v1/auths/` endpoint, then requires the returned live role to be `admin`.
-The Open WebUI menu link is also inside its existing `role === 'admin'` block,
-but FastAPI remains the final authority (401 for missing/invalid authentication,
-403 for a verified non-admin).
+Active production-readiness work (cost governance, security hardening,
+backup/restore validation, company-host preparation) lives on
+**`experiment/artifact-generation-v1`**. These changes are **not merged into `main`**.
 
-No PostgreSQL password, LiteLLM master key, Open WebUI signing key, or admin
-credential is included in the React bundle.
+| Path | Contents |
+|---|---|
+| `ai-router/` | AI Router, Router V2, budget enforcement |
+| `artifact-service/` | Office artifact generation and editing |
+| `admin-api/` | Admin and collaboration API, database migrations |
+| `admin-dashboard/` | Administrator console |
+| `openwebui-custom/` | Open WebUI build, patches and CTC modules |
+| `litellm/` | Model aliases and gateway configuration |
+| `benchmarks/` | Model benchmark, scoring and routing evidence |
+| `scripts/` | Backup, restore, startup, security and deployment tooling |
+| `docs/` | Design, operations and deployment documentation |
 
-## Open WebUI customization
+## Security notice
 
-`openwebui-custom/patches/admin-dashboard-nav.patch` changes only
-`src/lib/components/layout/Sidebar/UserMenu.svelte` at the pinned v0.11.0 source
-revision. It adds an admin-only chart link that performs a full navigation to
-`/admin/`. See `openwebui-custom/README.md` before upgrading Open WebUI.
+- `.env`, the Open WebUI signing key and backups are git-ignored and must never be
+  committed. `.env.example` contains placeholders only.
+- API keys and other secrets must never be committed, pasted into issues or included
+  in logs.
+- Generate production secrets independently on the target host
+  (`scripts/deployment/New-CTCArchEnvironment.ps1`); do not reuse development secrets.
+- Deploy and operate the platform following the deployment and recovery documentation.
+- The platform is intended for the company LAN and is not designed to be exposed to the
+  public internet.
 
-## Collaboration V1–V3
+## Documentation
 
-Authenticated employees can open **Shared Projects** from the normal Open WebUI
-sidebar. Shared projects use the same individual Open WebUI identities, but
-their projects, memberships, chats, and ordered messages are stored in the
-isolated PostgreSQL `ctc_collab` schema. Redis provides only transient presence
-and WebSocket Pub/Sub; restarting Redis cannot remove conversation history.
-
-Shared-chat AI responses follow the existing Router -> LiteLLM -> provider path
-and carry the initiating employee's Open WebUI identity headers, so normal
-routing and usage analytics remain in force. Standard Open WebUI chats are not
-changed. See [docs/collaboration-v1.md](docs/collaboration-v1.md) for the data
-model and original V1 behavior. See
-[docs/collaboration-v2-v3.md](docs/collaboration-v2-v3.md) for reliable
-reconnect/AI jobs, presence and typing, audit, notifications, mentions,
-reactions, shared files, lifecycle controls, analytics, testing, and rollback.
-
-## AI Router V1
-
-The employee-facing model is `ctc-arch-auto`. The request path is:
-
-```text
-Open WebUI
-     |
-CTC-ARCH AI Router
-     |
-LiteLLM
-     |
-Ollama
-  /       \
-0.5B      1.5B
-```
-
-The router decides which configured model alias should handle the latest user
-message. LiteLLM remains the provider gateway: it calls Ollama, maps forwarded
-Open WebUI identity headers, and writes usage records to PostgreSQL. Keeping
-these responsibilities separate means routing rules can change without
-reimplementing provider integrations, authentication, or cost tracking.
-
-### Current rules
-
-- `general` and ordinary `writing` use `ctc-qwen-small`, mapped by LiteLLM to
-  `qwen2.5:0.5b`.
-- `document`, `coding`, `reasoning`, and `analysis` use `ctc-qwen-strong`,
-  mapped to `qwen2.5:1.5b`.
-- A general or writing prompt with at least 100 words uses the strong model.
-- Detailed/comprehensive writing also uses the strong model.
-- The rules use readable keyword patterns and prompt length only. No LLM or ML
-  classifier is involved.
-
-The model aliases, public model name, length threshold, LiteLLM URL, and category
-assignments are environment-configurable. `CATEGORY_ROUTES_JSON` can map a
-category to `small`, `strong`, or any future LiteLLM model alias. A future Claude,
-GPT, or Gemini route therefore requires a LiteLLM model entry and a routing
-configuration/rule; the router does not need provider-specific execution code.
-
-### Fallback and logs
-
-Each request has at most two attempts. If the selected model times out, is
-unavailable, or produces a retryable LiteLLM error, the router tries the other
-configured local model once. Authentication and schema errors are not retried.
-For streaming requests, fallback is possible until upstream response headers
-arrive; a stream that breaks after bytes have reached the employee cannot safely
-be restarted.
-
-The router writes JSON records to standard container logs. A final record has
-the category, selected model, reason, fallback flag, final model, success, and
-latency. Failed attempts are logged separately. Prompt bodies, bearer tokens,
-API keys, and credentials are never logged.
-
-```powershell
-docker compose logs -f ai-router
-```
-
-### Existing Open WebUI volume
-
-Open WebUI provider settings are persistent. After starting Router V1 for the
-first time, run the idempotent helper once. It modifies only the existing CTC
-connection URL/model and restarts Open WebUI; it does not change credentials,
-users, sessions, or volumes.
-
-```powershell
-docker compose up -d --build
-.\scripts\configure-openwebui-router.ps1
-```
-
-The direct Ollama connector from Phase 1 is intentionally left enabled during
-Router V1 validation. The CTC connection uses `ctc-arch-auto`; administrators can
-disable the direct connector later after organizational rollout is approved.
-
-### Tests and manual verification
-
-Run the fast rule and simulated-fallback tests:
-
-```powershell
-cd C:\Users\Khalil\Desktop\CTC_ARCH\ai-router
-python -m pip install -r requirements-dev.txt
-python -m pytest tests -q
-```
-
-Run all five real prompts through Router -> LiteLLM -> Ollama, followed by a real
-fallback test that uses a deliberately nonexistent temporary alias. Neither
-installed Ollama model is changed or removed.
-
-```powershell
-cd C:\Users\Khalil\Desktop\CTC_ARCH
-.\scripts\test-ai-router.ps1 -IncludeFallback
-```
-
-Check service health and installed Ollama models:
-
-```powershell
-docker compose ps
-docker exec open-webui python -c "import requests; print(requests.get('http://ai-router:8000/health').json())"
-ollama list
-```
-
-Finally, refresh `http://ai.ctc-arch.local`, select **CTC-ARCH Auto**, send a
-simple and a coding prompt, then inspect the router logs and the existing admin
-usage dashboard. This browser step confirms the currently signed-in employee's
-real identity and UI session end to end.
-
-## Router V1.1 model usage analytics
-
-The protected `GET /admin-api/admin/model-usage` endpoint adds dynamic overall
-and per-user model analytics without a new database table. It reads successful
-rows from LiteLLM's existing `LiteLLM_SpendLogs` table:
-
-- `metadata->>'user_api_key_user_id'` identifies the Open WebUI user.
-- `model_group` is the user-facing LiteLLM alias that handled the request.
-- `model` and `custom_llm_provider` preserve the internal model/provider.
-- `prompt_tokens`, `completion_tokens`, `total_tokens`, and `spend` provide the
-  usage and cost measures.
-- `status = 'success'` excludes failed selected-model attempts. A fallback is
-  counted once under its successful final model.
-
-The Admin Dashboard keeps the original Phase 1 KPIs, charts, and user table. Its
-Model Usage Analytics section adds requests/tokens by model, model mix by
-employee, overall model statistics, dynamically generated per-model employee
-columns, most-used model, provider identifiers, cost, and request share. Model
-names are discovered from the API; adding a LiteLLM alias requires no frontend
-condition or hardcoded column.
-
-Gateway-wide model, provider, token, request, and billed-spend totals include
-every successful LiteLLM row, including benchmark/system traffic recorded under
-`default_user_id` or without a current Open WebUI identity. Employee tables
-remain restricted to current Open WebUI users, so unattributed spend is visible
-without being assigned to a person. The dashboard aggregates LiteLLM's common
-USD `spend` field for every provider; it does not maintain provider-specific
-prices. Zero-cost local models remain valid zero-spend rows.
-
-Run the Router V1.1 tests and builds:
-
-```powershell
-cd C:\Users\Khalil\Desktop\CTC_ARCH\admin-api
-python -m pip install -r requirements-dev.txt
-python -m pytest tests -q
-
-cd C:\Users\Khalil\Desktop\CTC_ARCH\admin-dashboard
-npm test
-npm run build
-
-cd C:\Users\Khalil\Desktop\CTC_ARCH
-docker compose up -d --build
-docker compose ps
-```
-
-Then sign in as an Open WebUI administrator and open
-`http://ai.ctc-arch.local/admin/`. A normal employee receives HTTP 403 from both
-admin endpoints even if they call them directly.
+| Document | Topic |
+|---|---|
+| [docs/intelligent-routing-v2.md](docs/intelligent-routing-v2.md) | Router V2 design, calibration and results |
+| [docs/intelligent-routing-v1.md](docs/intelligent-routing-v1.md) | Router V1 evidence-based routing |
+| [benchmarks/README.md](benchmarks/README.md) | Model benchmark methodology |
+| [docs/artifact-generation-v1.md](docs/artifact-generation-v1.md) | Office artifact generation and image path |
+| [docs/cost-budgets-v1.md](docs/cost-budgets-v1.md) | Cost tracking, budgets, enforcement and audit |
+| [docs/security-hardening.md](docs/security-hardening.md) | Security review, fixes and verification |
+| [docs/operations-recovery.md](docs/operations-recovery.md) | Backups, secret escrow, restore drill, startup |
+| [docs/company-host-deployment.md](docs/company-host-deployment.md) | Company host deployment, updates/rollback, LAN HTTPS options |
+| [docs/internal-pilot-deployment.md](docs/internal-pilot-deployment.md) | Earlier internal pilot runbook (development host) |
+| [docs/collaboration-v1.md](docs/collaboration-v1.md), [docs/collaboration-v2-v3.md](docs/collaboration-v2-v3.md) | Shared projects and collaboration |
+| [docs/premium-ui-v2.md](docs/premium-ui-v2.md) | Workspace user interface |
+| [openwebui-custom/README.md](openwebui-custom/README.md) | Open WebUI customisation and upgrade notes |
