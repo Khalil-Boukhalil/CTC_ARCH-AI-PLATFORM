@@ -100,6 +100,10 @@ RUN npm run build
 
 FROM upstream
 
+COPY backend-requirements.txt /tmp/ctc-backend-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/ctc-backend-requirements.txt \
+    && rm /tmp/ctc-backend-requirements.txt
+
 COPY --from=attributed-frontend /source/build /app/build
 COPY --from=attributed-frontend /source/backend/open_webui/env.py /app/backend/open_webui/env.py
 COPY --from=attributed-frontend /source/backend/open_webui/main.py /app/backend/open_webui/main.py

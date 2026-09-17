@@ -74,6 +74,7 @@ services:
       CTC_AUTO_MODEL_ID: ctc-arch-auto
       CTC_IMAGE_EDIT_MAX_INPUT_BYTES: "20971520"
       CTC_IMAGE_EDIT_MAX_OUTPUT_BYTES: "26214400"
+      CTC_IMAGE_EDIT_MAX_PIXELS: "50000000"
       # Artifact generation (Word / Excel / PowerPoint). Leave the URL empty to
       # disable the feature without rebuilding.
       CTC_ARTIFACT_SERVICE_BASE_URL: ${CTC_ARTIFACT_SERVICE_BASE_URL:-http://artifact-service:8100}

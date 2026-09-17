@@ -27,7 +27,16 @@ CTC_IMAGE_EDIT_MAX_INPUT_BYTES = int(os.getenv("CTC_IMAGE_EDIT_MAX_INPUT_BYTES",
 CTC_IMAGE_EDIT_MAX_OUTPUT_BYTES = int(os.getenv("CTC_IMAGE_EDIT_MAX_OUTPUT_BYTES", str(25 * 1024 * 1024)))
 IMAGE_EDIT_TIMEOUT_SECONDS = float(os.getenv("CTC_IMAGE_EDIT_TIMEOUT_SECONDS", "300"))
 ALLOWED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
+SAFE_INPUT_FORMATS = {"JPEG", "PNG", "WEBP", "HEIF", "HEIC", "AVIF", "GIF", "BMP", "TIFF"}
+CTC_IMAGE_EDIT_MAX_PIXELS = int(os.getenv("CTC_IMAGE_EDIT_MAX_PIXELS", "50000000"))
 LOCAL_FILE_RE = re.compile(r"^/api/v1/files/([^/?#]+)/content(?:[?#].*)?$")
+
+try:
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+except ImportError:  # The pinned runtime dependency is installed in the custom image.
+    pass
 
 
 def image_edit_feature_enabled() -> bool:
@@ -164,16 +173,69 @@ def _validate_image(content: bytes, declared_type: str | None, max_bytes: int) -
     return detected_type, extension
 
 
+def _normalize_source_image(
+    content: bytes, declared_type: str | None, max_bytes: int
+) -> tuple[bytes, str, str]:
+    """Decode a bounded trusted image and return edit-compatible PNG/JPEG bytes."""
+    if not content or len(content) > max_bytes:
+        raise RuntimeError("image payload is empty or too large")
+    if declared_type:
+        media_type = declared_type.split(";", 1)[0].lower()
+        if media_type != "application/octet-stream" and not media_type.startswith("image/"):
+            raise RuntimeError("unsupported image content type")
+
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            image_format = (image.format or "").upper()
+            if image_format not in SAFE_INPUT_FORMATS:
+                raise RuntimeError("unsupported image format")
+            image.load()
+            if image.width <= 0 or image.height <= 0 or image.width * image.height > CTC_IMAGE_EDIT_MAX_PIXELS:
+                raise RuntimeError("image dimensions are too large")
+            orientation = image.getexif().get(274, 1)
+            if image_format in {"JPEG", "PNG"} and orientation in (None, 1):
+                output_type = "image/jpeg" if image_format == "JPEG" else "image/png"
+                return content, output_type, ".jpg" if image_format == "JPEG" else ".png"
+
+            normalized = ImageOps.exif_transpose(image)
+            has_alpha = "A" in normalized.getbands() or (
+                normalized.mode == "P" and "transparency" in normalized.info
+            )
+            output = io.BytesIO()
+            if has_alpha:
+                normalized.convert("RGBA").save(output, format="PNG", optimize=True)
+                output_type, extension = "image/png", ".png"
+            else:
+                normalized.convert("RGB").save(output, format="JPEG", quality=95, optimize=True)
+                output_type, extension = "image/jpeg", ".jpg"
+    except RuntimeError:
+        raise
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as error:
+        raise RuntimeError("invalid image payload") from error
+
+    normalized_bytes = output.getvalue()
+    if not normalized_bytes or len(normalized_bytes) > max_bytes:
+        raise RuntimeError("normalized image is empty or too large")
+    return normalized_bytes, output_type, extension
+
+
 async def request_image_edit(
     session_factory: Callable[[], Awaitable[Any]], *, prompt: str, source: bytes,
     source_filename: str, source_content_type: str, user_headers: dict[str, str]
 ) -> dict:
     import aiohttp
 
-    source_content_type, _ = _validate_image(source, source_content_type, CTC_IMAGE_EDIT_MAX_INPUT_BYTES)
+    source, source_content_type, source_extension = _normalize_source_image(
+        source, source_content_type, CTC_IMAGE_EDIT_MAX_INPUT_BYTES
+    )
+    source_stem = os.path.splitext(os.path.basename(source_filename))[0] or "source"
     form = aiohttp.FormData()
     form.add_field("prompt", prompt)
-    form.add_field("image[]", source, filename=os.path.basename(source_filename) or "source.png", content_type=source_content_type)
+    form.add_field(
+        "image[]", source, filename=f"{source_stem[:100]}{source_extension}", content_type=source_content_type
+    )
     session = await session_factory()
     async with session.post(
         f"{CTC_AI_ROUTER_BASE_URL}/images/edits",

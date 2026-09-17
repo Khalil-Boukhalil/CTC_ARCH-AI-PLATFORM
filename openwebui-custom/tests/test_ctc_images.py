@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import base64
 import importlib
+import io
 import sys
 import types
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from starlette.responses import FileResponse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +68,81 @@ def test_collect_image_references_prefers_current_upload_and_supports_iterative_
         "/api/v1/files/edit-1/content", "/api/v1/files/original/content"
     ]
     assert module.collect_image_references(messages, [{"id": "fresh", "content_type": "image/png"}])[0] == "fresh"
+
+
+def image_bytes(image_format, size=(12, 8), *, mode="RGB", exif=None):
+    output = io.BytesIO()
+    image = Image.new(mode, size, (220, 40, 30, 160) if mode == "RGBA" else (220, 40, 30))
+    options = {"exif": exif} if exif is not None else {}
+    image.save(output, format=image_format, **options)
+    return output.getvalue()
+
+
+def test_heif_phone_image_is_normalized(monkeypatch):
+    module = load_module(monkeypatch)
+    source = image_bytes("HEIF")
+    normalized, content_type, extension = module._normalize_source_image(source, "image/heic", 1024 * 1024)
+    with Image.open(io.BytesIO(normalized)) as image:
+        assert image.format == "JPEG" and image.size == (12, 8)
+    assert content_type == "image/jpeg" and extension == ".jpg"
+
+
+def test_webp_is_normalized_to_provider_compatible_image(monkeypatch):
+    module = load_module(monkeypatch)
+    source = image_bytes("WEBP", mode="RGBA")
+    normalized, content_type, extension = module._normalize_source_image(source, "image/webp", 1024 * 1024)
+    with Image.open(io.BytesIO(normalized)) as image:
+        assert image.format == "PNG" and image.size == (12, 8)
+    assert content_type == "image/png" and extension == ".png"
+
+
+@pytest.mark.parametrize(("image_format", "content_type", "extension"), [
+    ("JPEG", "image/jpeg", ".jpg"), ("PNG", "image/png", ".png"),
+])
+def test_existing_jpeg_and_png_remain_byte_identical(monkeypatch, image_format, content_type, extension):
+    module = load_module(monkeypatch)
+    source = image_bytes(image_format)
+    normalized, actual_type, actual_extension = module._normalize_source_image(source, content_type, 1024 * 1024)
+    assert normalized == source and actual_type == content_type and actual_extension == extension
+
+
+def test_exif_orientation_is_applied_and_removed(monkeypatch):
+    module = load_module(monkeypatch)
+    exif = Image.Exif(); exif[274] = 6
+    source = image_bytes("JPEG", size=(40, 20), exif=exif)
+    normalized, content_type, extension = module._normalize_source_image(source, "image/jpeg", 1024 * 1024)
+    with Image.open(io.BytesIO(normalized)) as image:
+        assert image.size == (20, 40)
+        assert image.getexif().get(274, 1) == 1
+    assert normalized != source and content_type == "image/jpeg" and extension == ".jpg"
+
+
+@pytest.mark.parametrize("source", [b"not an image", b"\x00\x01\x02", b""])
+def test_invalid_or_corrupted_image_is_rejected(monkeypatch, source):
+    module = load_module(monkeypatch)
+    with pytest.raises(RuntimeError, match="image"):
+        module._normalize_source_image(source, "image/heic", 1024 * 1024)
+
+
+@pytest.mark.asyncio
+async def test_heif_request_uses_normalized_multipart_without_changing_edit_route(monkeypatch):
+    module = load_module(monkeypatch)
+    session = FakeSession([FakeResponse(
+        200, {"data": [{"b64_json": base64.b64encode(PNG_1X1).decode()}]},
+        {"x-ctc-model-used": "openai/gpt-image-test"},
+    )])
+    await module.request_image_edit(
+        session_factory(session), prompt="Make it brighter", source=image_bytes("HEIF"),
+        source_filename="iphone.heic", source_content_type="image/heic", user_headers={},
+    )
+    assert session.calls[0]["url"].endswith("/images/edits")
+    fields = {options.get("name"): (options, headers, value)
+              for options, headers, value in session.calls[0]["data"]._fields}
+    options, headers, value = fields["image[]"]
+    assert options.get("filename") == "iphone.jpg"
+    assert headers.get("Content-Type") == "image/jpeg"
+    with Image.open(io.BytesIO(value)) as image:
+        assert image.format == "JPEG"
 
 
 @pytest.mark.asyncio
