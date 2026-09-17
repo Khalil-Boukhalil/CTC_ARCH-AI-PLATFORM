@@ -165,6 +165,11 @@ def install_openwebui_stubs(monkeypatch, uploads, links, session):
     async def get_session():
         return session
 
+    async def record_work_product_attribution(**kwargs):
+        if kwargs.get("metadata") and kwargs.get("model_used"):
+            kwargs["metadata"]["work_product_model"] = kwargs["model_used"]
+            kwargs["metadata"]["work_product_type"] = kwargs["work_product_type"]
+
     modules = {
         "open_webui": types.ModuleType("open_webui"),
         "open_webui.models": types.ModuleType("open_webui.models"),
@@ -172,6 +177,9 @@ def install_openwebui_stubs(monkeypatch, uploads, links, session):
         "open_webui.routers": types.ModuleType("open_webui.routers"),
         "open_webui.routers.files": types.SimpleNamespace(upload_file_handler=upload_file_handler),
         "open_webui.utils": types.ModuleType("open_webui.utils"),
+        "open_webui.utils.ctc_images": types.SimpleNamespace(
+            record_work_product_attribution=record_work_product_attribution
+        ),
         "open_webui.utils.misc": types.SimpleNamespace(add_or_update_system_message=add_or_update_system_message),
         "open_webui.utils.session_pool": types.SimpleNamespace(get_session=get_session),
     }
@@ -216,6 +224,40 @@ async def test_handler_stores_links_emits_and_adds_context(monkeypatch):
     assert "Estimate_Project.xlsx" in result["messages"][0]["content"] and "GPT-5.6 Luna" in result["messages"][0]["content"]
     assert session.calls[0]["headers"]["X-OpenWebUI-User-Id"] == "emp-1" and session.calls[0]["headers"]["X-OpenWebUI-Chat-Id"] == "chat-1"
     assert result["messages"][-1]["content"] == "Create an Excel estimate"  # user prompt untouched
+
+
+@pytest.mark.parametrize(
+    ("artifact_type", "content_type"),
+    [
+        ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("xlsx", XLSX_TYPE),
+        ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_each_office_artifact_attributes_the_planning_model(monkeypatch, artifact_type, content_type):
+    module = load_module(monkeypatch)
+    content = b"PK\x03\x04" + b"office-bytes" * 8
+    session = FakeSession({"generate": (200, {
+        "content_type": content_type,
+        "content_base64": base64.b64encode(content).decode(),
+        "filename": f"Output.{artifact_type}",
+        "model_display_name": "Claude Opus 5",
+    })})
+    uploads, links, events = [], [], []
+    install_openwebui_stubs(monkeypatch, uploads, links, session)
+
+    async def emitter(event):
+        events.append(event)
+
+    user = types.SimpleNamespace(id="emp-1", name="E", email="e@x", role="user")
+    form = {"model": "ctc-arch-auto", "messages": [{"role": "user", "content": "Create it"}]}
+    extra = {"__metadata__": {"chat_id": "chat-1", "message_id": "msg-1"}, "__event_emitter__": emitter}
+    await module.chat_artifact_generation_handler(
+        FakeRequest(), form, extra, user, {"artifact": True, "artifact_type": artifact_type}
+    )
+    assert extra["__metadata__"]["work_product_model"] == "Claude Opus 5"
+    assert extra["__metadata__"]["work_product_type"] == artifact_type
 
 
 @pytest.mark.asyncio

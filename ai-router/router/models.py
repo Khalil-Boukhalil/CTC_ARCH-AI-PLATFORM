@@ -25,6 +25,7 @@ class TaskCategory(StrEnum):
 class Modality(StrEnum):
     TEXT = "text"
     IMAGE_GENERATION = "image_generation"
+    IMAGE_EDITING = "image_editing"
     IMAGE_ANALYSIS = "image_analysis"
 
 

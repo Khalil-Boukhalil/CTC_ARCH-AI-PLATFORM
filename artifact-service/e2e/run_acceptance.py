@@ -76,6 +76,22 @@ def run_chat(client: httpx.Client, token: str, prompt: str) -> tuple[str, str]:
     return chat_id, assistant_id
 
 
+def run_followup(client: httpx.Client, token: str, chat_id: str, parent_id: str, prompt: str) -> str:
+    headers = {"Authorization": f"Bearer {token}"}
+    user_id, assistant_id = str(uuid.uuid4()), str(uuid.uuid4())
+    now = int(time.time())
+    completion = client.post(f"{BASE}/api/chat/completions", headers=headers, json={
+        "model": "ctc-arch-auto", "stream": False, "chat_id": chat_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "parent_id": parent_id, "id": assistant_id, "session_id": "e2e-edit",
+        "user_message": {"id": user_id, "parentId": parent_id, "childrenIds": [assistant_id], "role": "user",
+                         "content": prompt, "timestamp": now, "models": ["ctc-arch-auto"]},
+        "background_tasks": {"title_generation": False, "tags_generation": False, "follow_up_generation": False},
+    }, timeout=180)
+    completion.raise_for_status()
+    return assistant_id
+
+
 def assistant_message(client: httpx.Client, token: str, chat_id: str, assistant_id: str) -> dict:
     headers = {"Authorization": f"Bearer {token}"}
     for _ in range(60):
@@ -89,6 +105,7 @@ def assistant_message(client: httpx.Client, token: str, chat_id: str, assistant_
 
 def main() -> None:
     results = []
+    image_context = None
     with httpx.Client(timeout=60) as client:
         wait_ready(client)
         admin, admin_id = signup(client, "E2E Admin", "e2e-admin@example.invalid", "e2e-admin-password-123")
@@ -117,7 +134,8 @@ def main() -> None:
                      "message_id": stored_context.get("message_id"),
                      "artifact_marker": file.get("meta", {}).get("ctc_artifact"),
                      "owner_download": owner.status_code, "other_user_download": stranger.status_code, "anonymous_download": anonymous.status_code,
-                     "assistant_text": message["content"][:120], "content_disposition": owner.headers.get("content-disposition")}
+                     "assistant_text": message["content"][:120], "content_disposition": owner.headers.get("content-disposition"),
+                     "attribution": message.get("workProductModel")}
             body = owner.content
             if kind == "docx":
                 document = Document(io.BytesIO(body)); entry["parsed"] = f"{len(document.paragraphs)} paragraphs, {len(document.tables)} tables, title={document.core_properties.title!r}"
@@ -143,7 +161,44 @@ def main() -> None:
                 assert file.get("meta", {}).get("ctc_artifact"), entry
                 assert "attachment" in owner.headers.get("content-disposition", "").lower(), entry
                 assert file.get("name") in owner.headers.get("content-disposition", ""), entry
+                assert message.get("workProductModel") == "Claude Opus (stub)", entry
+            else:
+                assert message.get("workProductModel") == "openai/gpt-image-stub", entry
             results.append(entry)
+            if kind == "image":
+                source_file = dict(file)
+                source_file.setdefault("id", source_file["url"].split("/files/", 1)[1].split("/", 1)[0])
+                image_context = (chat_id, assistant_id, source_file)
+
+        # Edit the previously generated image in the same conversation. The
+        # stub returns deterministic bytes; no provider is called.
+        assert image_context is not None
+        source_chat_id, source_message_id, source_file = image_context
+        edit_id = run_followup(client, admin, source_chat_id, source_message_id,
+                               "Keep everything the same but change the facade to natural stone.")
+        edited_message = assistant_message(client, admin, source_chat_id, edit_id)
+        edited_file = edited_message["files"][0]
+        assert edited_file["id"] != source_file["id"]
+        metadata = client.get(f"{BASE}/api/v1/files/{edited_file['id']}", headers={"Authorization": f"Bearer {admin}"})
+        metadata.raise_for_status()
+        stored = metadata.json()
+        context = stored.get("meta", {}).get("data", {})
+        owner = client.get(f"{BASE}{edited_file['url']}", headers={"Authorization": f"Bearer {admin}"})
+        stranger = client.get(f"{BASE}{edited_file['url']}", headers={"Authorization": f"Bearer {other}"})
+        anonymous = client.get(f"{BASE}{edited_file['url']}")
+        original = client.get(f"{BASE}{source_file['url']}", headers={"Authorization": f"Bearer {admin}"})
+        assert owner.status_code == 200 and original.status_code == 200
+        assert stranger.status_code == 404 and anonymous.status_code in (401, 403, 404)
+        assert stored["user_id"] == admin_id
+        assert context["chat_id"] == source_chat_id and context["message_id"] == edit_id
+        assert context["ctc_image"]["source_file_id"] == source_file["id"]
+        assert edited_message["workProductModel"] == "openai/gpt-image-stub"
+        results.append({
+            "kind": "image_edit", "file_id": edited_file["id"], "source_file_id": source_file["id"],
+            "owner_download": owner.status_code, "other_user_download": stranger.status_code,
+            "anonymous_download": anonymous.status_code, "original_preserved": original.status_code == 200,
+            "attribution": edited_message.get("workProductModel"),
+        })
     print(json.dumps(results, indent=2))
 
 

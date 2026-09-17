@@ -26,6 +26,16 @@ def test_success_response_uses_safe_display_name():
     assert "provider-internal-model" not in json.dumps(result)
 
 
+@pytest.mark.parametrize(
+    ("alias", "display"),
+    [("ctc-openai", "GPT-5.6 Luna"), ("ctc-openai-sol", "GPT-5.6 Sol")],
+)
+def test_normal_chat_attribution_tracks_final_router_model(alias, display):
+    settings = Settings()
+    result = json.loads(add_model_metadata(b'{"choices":[]}', settings.model_display_name(alias)))
+    assert result["model"] == display
+
+
 def test_unknown_alias_is_not_exposed():
     settings = Settings(model_display_names={})
     body = b'{"choices":[{"message":{"content":"Hello"}}]}'

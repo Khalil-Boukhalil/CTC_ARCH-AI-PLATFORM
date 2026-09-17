@@ -133,6 +133,38 @@ class LiteLLMExecutor:
             final_model=self.settings.image_model,
         )
 
+    async def execute_image_edit(
+        self,
+        *,
+        multipart_body: bytes,
+        content_type: str,
+        incoming_headers: dict[str, str],
+    ) -> ImageExecutionResult:
+        """Proxy a multipart image edit while forcing the trusted alias.
+
+        The original multipart body is preserved byte-for-byte. LiteLLM's
+        query-level model parameter takes precedence over any stale or
+        caller-controlled multipart model field.
+        """
+        headers = {
+            key: value
+            for key, value in incoming_headers.items()
+            if key.lower() in FORWARDED_HEADERS and key.lower() != "content-type"
+        }
+        headers["content-type"] = content_type
+        request = self.client.build_request(
+            "POST",
+            f"{self.settings.litellm_base_url}/images/edits",
+            params={"model": self.settings.image_model},
+            headers=headers,
+            content=multipart_body,
+        )
+        response = await self.client.send(request)
+        return ImageExecutionResult(
+            response=response,
+            final_model=self.settings.image_model,
+        )
+
     async def execute_artifact(
         self,
         *,

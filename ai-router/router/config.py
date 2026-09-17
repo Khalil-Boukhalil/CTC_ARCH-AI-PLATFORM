@@ -38,6 +38,7 @@ class Settings:
     strong_model: str = "ctc-qwen-strong"
     image_model: str = "ctc-openai-image"
     image_provider: str = "openai"
+    image_edit_max_bytes: int = 30 * 1024 * 1024
     artifact_model: str = "ctc-claude-opus"
     router_internal_api_key: str = ""
     long_prompt_words: int = 100
@@ -88,6 +89,9 @@ class Settings:
             strong_model=os.getenv("STRONG_MODEL", "ctc-qwen-strong"),
             image_model=os.getenv("IMAGE_MODEL", "ctc-openai-image"),
             image_provider=os.getenv("IMAGE_PROVIDER", "openai"),
+            image_edit_max_bytes=int(
+                os.getenv("IMAGE_EDIT_MAX_BYTES", str(30 * 1024 * 1024))
+            ),
             artifact_model=os.getenv("ARTIFACT_MODEL", "ctc-claude-opus"),
             router_internal_api_key=os.getenv("ROUTER_INTERNAL_API_KEY", ""),
             long_prompt_words=int(os.getenv("LONG_PROMPT_WORDS", "100")),

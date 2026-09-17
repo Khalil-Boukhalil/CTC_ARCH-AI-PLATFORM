@@ -72,6 +72,8 @@ services:
       CTC_AI_ROUTER_BASE_URL: http://ai-router:8000/v1
       CTC_AI_ROUTER_API_KEY: ${LITELLM_MASTER_KEY}
       CTC_AUTO_MODEL_ID: ctc-arch-auto
+      CTC_IMAGE_EDIT_MAX_INPUT_BYTES: "20971520"
+      CTC_IMAGE_EDIT_MAX_OUTPUT_BYTES: "26214400"
       # Artifact generation (Word / Excel / PowerPoint). Leave the URL empty to
       # disable the feature without rebuilding.
       CTC_ARTIFACT_SERVICE_BASE_URL: ${CTC_ARTIFACT_SERVICE_BASE_URL:-http://artifact-service:8100}
@@ -238,6 +240,7 @@ services:
       STRONG_MODEL: ctc-openai
       IMAGE_MODEL: ctc-openai-image
       IMAGE_PROVIDER: openai
+      IMAGE_EDIT_MAX_BYTES: "31457280"
       ARTIFACT_MODEL: ctc-claude-opus
       ROUTER_INTERNAL_API_KEY: ${LITELLM_MASTER_KEY}
       LONG_PROMPT_WORDS: 100

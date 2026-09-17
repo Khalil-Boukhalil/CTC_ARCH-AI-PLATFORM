@@ -93,7 +93,9 @@ async def modality(request: Request) -> Response:
             status_code=400,
             content={"error": {"message": "prompt must be a string"}},
         )
-    classification = classify_modality(prompt)
+    classification = classify_modality(
+        prompt, has_image=payload.get("has_image") is True
+    )
     return JSONResponse(
         content={
             "modality": classification.modality.value,
@@ -213,9 +215,12 @@ async def image_generations(request: Request) -> Response:
         for key, value in result.response.headers.items()
         if key.lower() in {"content-type", "cache-control", "x-request-id"}
     }
-    image_display_name = settings.model_display_name(result.final_model)
-    if image_display_name:
-        response_headers["x-ctc-image-model"] = image_display_name
+    execution_model, response_cost = _image_execution_metadata(
+        result.response, settings, result.final_model
+    )
+    response_headers["x-ctc-model-alias"] = result.final_model
+    if execution_model:
+        response_headers["x-ctc-model-used"] = execution_model
     body = result.response.content
     status_code = result.response.status_code
     await result.response.aclose()
@@ -228,6 +233,8 @@ async def image_generations(request: Request) -> Response:
         status_code=status_code,
         latency_ms=(time.perf_counter() - started) * 1000,
         prompt_characters=len(prompt),
+        provider_model=execution_model,
+        cost_usd=response_cost,
         error=None if 200 <= status_code < 300 else "upstream_http_error",
     )
     return Response(content=body, status_code=status_code, headers=response_headers)
@@ -235,6 +242,117 @@ async def image_generations(request: Request) -> Response:
 
 app.add_api_route("/images/generations", image_generations, methods=["POST"])
 app.add_api_route("/v1/images/generations", image_generations, methods=["POST"])
+
+
+def _clean_header_value(value: str | None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value or len(value) > 160 or not value.isprintable():
+        return None
+    return value
+
+
+def _image_execution_metadata(
+    response: httpx.Response, settings: Settings, final_model: str
+) -> tuple[str | None, float | None]:
+    """Return safe model/cost metadata from the trusted LiteLLM response."""
+    model = _clean_header_value(response.headers.get("x-litellm-model-name"))
+    if not model:
+        model = settings.model_display_name(final_model) or final_model
+    raw_cost = response.headers.get("x-litellm-response-cost")
+    try:
+        cost = float(raw_cost) if raw_cost is not None else None
+    except ValueError:
+        cost = None
+    return model, cost
+
+
+async def image_edits(request: Request) -> Response:
+    """Authenticated multipart proxy for non-destructive image editing."""
+    started = time.perf_counter()
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    if not is_internal_request_authorized(request):
+        return JSONResponse(
+            status_code=401,
+            content={"error": {"message": "Unauthorized", "type": "authentication_error"}},
+        )
+
+    content_type = request.headers.get("content-type", "")
+    if not content_type.lower().startswith("multipart/form-data;"):
+        return JSONResponse(
+            status_code=415,
+            content={"error": {"message": "Image edits require multipart/form-data"}},
+        )
+    settings = request.app.state.settings
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > settings.image_edit_max_bytes:
+                return JSONResponse(status_code=413, content={"error": {"message": "Image edit payload is too large"}})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": {"message": "Invalid content length"}})
+    body = await request.body()
+    if not body or len(body) > settings.image_edit_max_bytes:
+        return JSONResponse(status_code=413, content={"error": {"message": "Image edit payload is empty or too large"}})
+
+    try:
+        result = await request.app.state.executor.execute_image_edit(
+            multipart_body=body,
+            content_type=content_type,
+            incoming_headers=dict(request.headers),
+        )
+    except (httpx.TimeoutException, httpx.RequestError) as error:
+        log_image_request(
+            request_id=request_id,
+            user_id=request.headers.get("x-openwebui-user-id"),
+            model=settings.image_model,
+            provider=settings.image_provider,
+            success=False,
+            status_code=502,
+            latency_ms=(time.perf_counter() - started) * 1000,
+            prompt_characters=0,
+            operation="editing",
+            error=type(error).__name__,
+        )
+        return JSONResponse(
+            status_code=502,
+            content={"error": {"message": "Image provider unavailable", "type": "upstream_error"}},
+        )
+
+    response_headers = {
+        key: value
+        for key, value in result.response.headers.items()
+        if key.lower() in {"content-type", "cache-control", "x-request-id"}
+    }
+    execution_model, response_cost = _image_execution_metadata(
+        result.response, settings, result.final_model
+    )
+    response_headers["x-ctc-model-alias"] = result.final_model
+    if execution_model:
+        response_headers["x-ctc-model-used"] = execution_model
+    response_body = result.response.content
+    status_code = result.response.status_code
+    await result.response.aclose()
+    log_image_request(
+        request_id=request_id,
+        user_id=request.headers.get("x-openwebui-user-id"),
+        model=result.final_model,
+        provider=settings.image_provider,
+        success=200 <= status_code < 300,
+        status_code=status_code,
+        latency_ms=(time.perf_counter() - started) * 1000,
+        prompt_characters=0,
+        operation="editing",
+        provider_model=execution_model,
+        cost_usd=response_cost,
+        error=None if 200 <= status_code < 300 else "upstream_http_error",
+    )
+    return Response(content=response_body, status_code=status_code, headers=response_headers)
+
+
+app.add_api_route("/images/edits", image_edits, methods=["POST"])
+app.add_api_route("/v1/images/edits", image_edits, methods=["POST"])
 
 
 async def artifact_completions(request: Request) -> Response:

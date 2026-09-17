@@ -1,0 +1,177 @@
+diff --git a/backend/open_webui/routers/images.py b/backend/open_webui/routers/images.py
+--- a/backend/open_webui/routers/images.py
++++ b/backend/open_webui/routers/images.py
+@@ -653,6 +653,9 @@ async def image_generations(
+             ) as r:
+                 r.raise_for_status()
+                 res = await r.json(content_type=None)
++                trusted_model_used = r.headers.get('x-ctc-model-used')
++                trusted_model_alias = r.headers.get('x-ctc-model-alias')
+ 
+             images = []
+ 
+@@ -666,8 +669,19 @@ async def image_generations(
+                 else:
+                     image_data, content_type = await get_image_data(image['b64_json'])
+ 
+-                _, url = await upload_image(request, image_data, content_type, {**data, **metadata}, user)
+-                images.append({'url': url})
++                execution_metadata = {
++                    'operation': 'generation',
++                    'model_alias': trusted_model_alias,
++                    'model_used': trusted_model_used,
++                }
++                stored_metadata = {**data, **metadata, 'ctc_image': execution_metadata}
++                # The CTC Router ignores the Open WebUI request model and returns
++                # trusted execution metadata. Do not persist the stale client label.
++                if trusted_model_used:
++                    stored_metadata['model'] = trusted_model_used
++                _, url = await upload_image(request, image_data, content_type, stored_metadata, user)
++                images.append({
++                    'url': url, 'model_used': trusted_model_used,
++                    'model_alias': trusted_model_alias,
++                })
+             return images
+ 
+         elif image_config.IMAGE_GENERATION_ENGINE == 'gemini':
+diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/middleware.py
+--- a/backend/open_webui/utils/middleware.py
++++ b/backend/open_webui/utils/middleware.py
+@@ -138,6 +138,7 @@ from open_webui.utils.tools import (
+ from open_webui.utils.session_pool import get_session
+ from open_webui.utils import ctc_artifacts
++from open_webui.utils import ctc_images
+ from starlette.responses import JSONResponse, Response, StreamingResponse
+ 
+ logging.basicConfig(stream=sys.stdout, level=GLOBAL_LOG_LEVEL)
+@@ -1769,6 +1770,15 @@ async def chat_image_generation_handler(request: Request, form_data: dict, extra
+                 user=user,
+             )
+ 
++            model_used = next(
++                (image.get('model_used') for image in images if image.get('model_used')), None
++            )
++            await ctc_images.record_work_product_attribution(
++                chats=Chats, emitter=__event_emitter__, chat_id=chat_id,
++                message_id=metadata.get('message_id'), user_id=user.id,
++                model_used=model_used, work_product_type='image_generation', metadata=metadata,
++            )
++
+             await __event_emitter__(
+                 {
+                     'type': 'status',
+@@ -2576,12 +2586,24 @@ async def process_chat_payload(request, form_data, user, metadata, model):
+ 
+     features = form_data.pop('features', None) or {}
+ 
++    image_refs = await ctc_images.conversation_image_references(form_data, metadata, user)
++    image_operation = await ctc_images.detect_image_operation(
++        get_session, form_data, has_image=bool(image_refs),
++        internal=getattr(request.state, 'internal', False) is True,
++    )
++
+     # CTC-ARCH automatic modality dispatch. Open WebUI's native image handler
+     # performs generation, storage, message association and UI event emission.
+     # Permissions are checked here before the handler is invoked; router failure
+     # safely leaves the established text path unchanged.
+     if (
+         await Config.get('image_generation.enable')
+-        and await ctc_detect_image_generation(request, form_data)
++        and image_operation == 'image_generation'
+         and (
+             getattr(user, 'role', None) == 'admin'
+             or await has_permission(
+@@ -2595,6 +2617,22 @@ async def process_chat_payload(request, form_data, user, metadata, model):
+         form_data = await chat_image_generation_handler(request, form_data, extra_params, user)
+         # Avoid a second generation through the native function-calling tool.
+         features['image_generation'] = False
++    elif (
++        image_operation == 'image_editing'
++        and image_refs
++        and (
++            getattr(user, 'role', None) == 'admin'
++            or await has_permission(
++                getattr(user, 'id', ''),
++                'features.image_generation',
++                await Config.get('user.permissions'),
++            )
++        )
++    ):
++        form_data = await ctc_images.chat_image_edit_handler(
++            request, form_data, extra_params, user, image_refs[0]
++        )
++        # The edit has already executed through the trusted CTC endpoint.
++        features['image_generation'] = False
+     elif ctc_artifacts.artifact_feature_enabled():
+         # CTC-ARCH artifact generation (Word / Excel / PowerPoint). Explicit
+         # intent is confirmed by the artifact service; the file is planned by the
+diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/middleware.py
+--- a/backend/open_webui/utils/middleware.py
++++ b/backend/open_webui/utils/middleware.py
+@@ -3690,6 +3690,13 @@ async def non_streaming_chat_response_handler(response, ctx):
+     if not isinstance(actual_model, str) or not actual_model:
+         actual_model = None
+ 
++    work_product_model = metadata.get('work_product_model')
++    work_product_type = metadata.get('work_product_type')
++    if not isinstance(work_product_model, str) or not work_product_model:
++        work_product_model = None
++    if not isinstance(work_product_type, str) or not work_product_type:
++        work_product_type = None
++
+     chat_id = metadata.get('chat_id') or ''
+     save_to_chat = is_saved_chat_id(chat_id)
+ 
+@@ -3787,6 +3794,8 @@ async def non_streaming_chat_response_handler(response, ctx):
+                                 'output': response_output,
+                                 'title': title,
+                                 **({'actual_model': actual_model} if actual_model else {}),
++                                **({'work_product_model': work_product_model} if work_product_model else {}),
++                                **({'work_product_type': work_product_type} if work_product_type else {}),
+                             },
+                         }
+                     )
+@@ -3803,6 +3812,8 @@ async def non_streaming_chat_response_handler(response, ctx):
+                                 'role': 'assistant',
+                                 'output': response_output,
+                                 **({'actualModel': actual_model} if actual_model else {}),
++                                **({'workProductModel': work_product_model} if work_product_model else {}),
++                                **({'workProductType': work_product_type} if work_product_type else {}),
+                                 **({'usage': usage} if usage else {}),
+                             },
+                         )
+@@ -5637,6 +5648,8 @@ async def streaming_chat_response_handler(response, ctx):
+                     'output': output,
+                     'title': title,
+                     **({'actual_model': actual_model} if actual_model else {}),
++                    **({'work_product_model': metadata.get('work_product_model')} if metadata.get('work_product_model') else {}),
++                    **({'work_product_type': metadata.get('work_product_type')} if metadata.get('work_product_type') else {}),
+                     **({'usage': usage} if usage else {}),
+                 }
+ 
+@@ -5650,6 +5663,8 @@ async def streaming_chat_response_handler(response, ctx):
+                                 'done': True,
+                                 'output': output,
+                                 **({'actualModel': actual_model} if actual_model else {}),
++                                **({'workProductModel': metadata.get('work_product_model')} if metadata.get('work_product_model') else {}),
++                                **({'workProductType': metadata.get('work_product_type')} if metadata.get('work_product_type') else {}),
+                                 **({'usage': usage} if usage else {}),
+                             },
+                         )
+@@ -5661,6 +5676,8 @@ async def streaming_chat_response_handler(response, ctx):
+                                 'done': True,
+                                 'usage': usage,
+                                 **({'actualModel': actual_model} if actual_model else {}),
++                                **({'workProductModel': metadata.get('work_product_model')} if metadata.get('work_product_model') else {}),
++                                **({'workProductType': metadata.get('work_product_type')} if metadata.get('work_product_type') else {}),
+                             },
+                         )
+                     else:
+@@ -5670,6 +5687,8 @@ async def streaming_chat_response_handler(response, ctx):
+                             {
+                                 'done': True,
+                                 **({'actualModel': actual_model} if actual_model else {}),
++                                **({'workProductModel': metadata.get('work_product_model')} if metadata.get('work_product_model') else {}),
++                                **({'workProductType': metadata.get('work_product_type')} if metadata.get('work_product_type') else {}),
+                             },
+                         )

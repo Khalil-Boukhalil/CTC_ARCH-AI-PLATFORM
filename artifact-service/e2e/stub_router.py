@@ -4,7 +4,7 @@ It speaks the subset of the router API the platform uses:
   GET  /health, GET /v1/models, POST /v1/modality
   POST /v1/chat/completions   (artifact planning JSON when the system prompt asks for it,
                                otherwise a short narration; streaming supported)
-  POST /v1/images/generations (a real 1x1 PNG, base64)
+  POST /v1/images/generations and /v1/images/edits (a real 1x1 PNG, base64)
 """
 import base64
 import json
@@ -38,6 +38,8 @@ SPECS = {
         {"type": "bullets", "title": "Roadmap", "bullets": ["Pilot", "Feedback", "Scale"]}]}},
 }
 IMAGE_RE = re.compile(r"\b(generate|create|make|produce|design|draw|render)\b.{0,80}\b(image|picture|photo|illustration|render)", re.I)
+EDIT_RE = re.compile(r"\b(edit|change|replace|remove|add|keep)\b", re.I)
+ANALYZE_RE = re.compile(r"\b(describe|explain|analy[sz]e|identify|inspect)\b", re.I)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,12 +65,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
-        payload = json.loads(self.rfile.read(length) or b"{}")
+        raw = self.rfile.read(length)
+        if self.path.endswith("/images/edits"):
+            assert b'name="image[]"' in raw and b'name="prompt"' in raw
+            return self._json(
+                200, {"created": 0, "data": [{"b64_json": PNG_1X1}]},
+                headers={"x-ctc-model-used": "openai/gpt-image-stub", "x-ctc-model-alias": "ctc-openai-image"},
+            )
+        payload = json.loads(raw or b"{}")
         if self.path.endswith("/modality"):
-            modality = "image_generation" if IMAGE_RE.search(payload.get("prompt", "")) else "text"
+            prompt = payload.get("prompt", "")
+            if payload.get("has_image") and EDIT_RE.search(prompt):
+                modality = "image_editing"
+            elif payload.get("has_image") and ANALYZE_RE.search(prompt):
+                modality = "image_analysis"
+            else:
+                modality = "image_generation" if IMAGE_RE.search(prompt) else "text"
             return self._json(200, {"modality": modality, "reason": "stub"})
         if self.path.endswith("/images/generations"):
-            return self._json(200, {"created": 0, "data": [{"b64_json": PNG_1X1}]})
+            return self._json(
+                200, {"created": 0, "data": [{"b64_json": PNG_1X1}]},
+                headers={"x-ctc-model-used": "openai/gpt-image-stub", "x-ctc-model-alias": "ctc-openai-image"},
+            )
         if self.path.endswith("/chat/completions") or self.path.endswith("/artifacts/completions"):
             messages = payload.get("messages", [])
             system = " ".join(m.get("content", "") for m in messages if m.get("role") == "system")

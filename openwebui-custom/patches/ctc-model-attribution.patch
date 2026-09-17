@@ -106,7 +106,7 @@ diff --git a/backend/open_webui/utils/middleware.py b/backend/open_webui/utils/m
 diff --git a/src/lib/components/chat/Chat.svelte b/src/lib/components/chat/Chat.svelte
 --- a/src/lib/components/chat/Chat.svelte
 +++ b/src/lib/components/chat/Chat.svelte
-@@ -2375,7 +2375,22 @@
+@@ -2375,7 +2375,29 @@
  	};
  
  	const chatCompletionEventHandler = async (data, message, chatId) => {
@@ -122,8 +122,15 @@ diff --git a/src/lib/components/chat/Chat.svelte b/src/lib/components/chat/Chat.
 +			actual_model,
 +			model: response_model,
 +			error,
-+			usage
++			usage,
++			work_product_model,
++			work_product_type
 +		} = data;
++
++		if (work_product_model) {
++			message.workProductModel = work_product_model;
++			message.workProductType = work_product_type;
++		}
 +
 +		if (actual_model || response_model) {
 +			message.actualModel = actual_model ?? response_model;
@@ -134,11 +141,13 @@ diff --git a/src/lib/components/chat/Chat.svelte b/src/lib/components/chat/Chat.
 diff --git a/src/lib/components/chat/Messages/ResponseMessage.svelte b/src/lib/components/chat/Messages/ResponseMessage.svelte
 --- a/src/lib/components/chat/Messages/ResponseMessage.svelte
 +++ b/src/lib/components/chat/Messages/ResponseMessage.svelte
-@@ -69,6 +69,7 @@
+@@ -69,6 +69,9 @@
  		id: string;
  		model: string;
  		content: string;
 +		actualModel?: string;
++		workProductModel?: string;
++		workProductType?: string;
  		output?: OutputItem[];
  		files?: { type: string; url: string }[];
  		timestamp: number;

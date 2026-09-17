@@ -42,3 +42,30 @@ def test_text_request_remains_text(prompt):
 )
 def test_image_analysis_is_not_generation(prompt):
     assert classify_modality(prompt).modality == Modality.IMAGE_ANALYSIS
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Edit this image and change the facade to stone.",
+        "Keep everything the same but make the window frames black.",
+        "Remove the crane from the construction photo.",
+        "Replace the daytime sky with a sunset scene.",
+        "Make the facade white and the lighting warmer.",
+    ],
+)
+def test_explicit_edit_requires_image_context(prompt):
+    assert classify_modality(prompt, has_image=True).modality == Modality.IMAGE_EDITING
+    assert classify_modality(prompt, has_image=False).modality != Modality.IMAGE_EDITING
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Describe what you see in this image.",
+        "Identify potential construction issues in this photo.",
+        "Explain this floor plan.",
+    ],
+)
+def test_analysis_with_image_context_is_not_editing(prompt):
+    assert classify_modality(prompt, has_image=True).modality == Modality.IMAGE_ANALYSIS

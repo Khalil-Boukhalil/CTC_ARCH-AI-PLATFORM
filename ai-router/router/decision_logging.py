@@ -85,11 +85,14 @@ def log_image_request(
     status_code: int,
     latency_ms: float,
     prompt_characters: int,
+    operation: str = "generation",
+    provider_model: str | None = None,
+    cost_usd: float | None = None,
     error: str | None = None,
 ) -> None:
     """Emit analytics-ready metadata without storing prompts or credentials."""
     record = {
-        "event": "image_generation",
+        "event": f"image_{operation}",
         "request_id": request_id,
         "user_id": user_id,
         "model": model,
@@ -98,6 +101,8 @@ def log_image_request(
         "status_code": status_code,
         "latency_ms": round(latency_ms, 2),
         "prompt_characters": prompt_characters,
+        "provider_model": provider_model,
+        "cost_usd": cost_usd,
     }
     if error:
         record["error"] = error

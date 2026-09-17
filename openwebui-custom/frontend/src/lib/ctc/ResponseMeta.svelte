@@ -12,11 +12,15 @@
 
 	export let message: {
 		actualModel?: string;
+		workProductModel?: string;
+		workProductType?: string;
 		timestamp?: number;
 		usage?: Record<string, any> | null;
 		done?: boolean;
 		error?: any;
 	};
+
+	$: displayedModel = message?.workProductModel ?? message?.actualModel;
 
 	$: usage = message?.usage ?? null;
 	$: totalTokens =
@@ -34,12 +38,12 @@
 	const fmt = new Intl.NumberFormat();
 </script>
 
-{#if message?.actualModel && !message?.error}
+{#if displayedModel && !message?.error}
 	<div class="ctc-response-meta" data-testid="ctc-model-used">
 		<span class="ctc-response-meta-item">
 			<span class="ctc-response-meta-label">Model used:</span>
-			<span class="ctc-response-meta-model" title="The model that produced this answer, including any fallback">
-				{message.actualModel}
+			<span class="ctc-response-meta-model" title="The model that produced the requested work product or, for normal chat, the final responding model">
+				{displayedModel}
 			</span>
 		</span>
 

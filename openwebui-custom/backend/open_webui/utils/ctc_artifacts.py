@@ -180,6 +180,7 @@ async def chat_artifact_generation_handler(request, form_data: dict, extra_param
     """Generate, store and attach the artifact; then let the chat continue."""
     from open_webui.models.chats import Chats
     from open_webui.routers.files import upload_file_handler
+    from open_webui.utils.ctc_images import record_work_product_attribution
     from open_webui.utils.misc import add_or_update_system_message
     from open_webui.utils.session_pool import get_session
     from starlette.datastructures import UploadFile
@@ -213,6 +214,11 @@ async def chat_artifact_generation_handler(request, form_data: dict, extra_param
         )
         if chat_id and message_id and file_item and file_item.id:
             await Chats.insert_chat_files(chat_id=chat_id, message_id=message_id, file_ids=[file_item.id], user_id=user.id)
+        await record_work_product_attribution(
+            chats=Chats, emitter=emitter, chat_id=chat_id, message_id=message_id,
+            user_id=user.id, model_used=body.get("model_display_name"),
+            work_product_type=artifact_type, metadata=metadata,
+        )
         url = request.app.url_path_for("get_file_content_by_id", id=file_item.id)
         if emitter:
             await emitter({"type": "status", "data": {"description": f"{label} created", "done": True}})

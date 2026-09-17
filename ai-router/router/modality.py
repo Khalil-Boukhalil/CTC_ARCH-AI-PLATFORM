@@ -24,7 +24,22 @@ IMAGE_GENERATION_PATTERNS = tuple(
 )
 
 
-def classify_modality(prompt: str) -> ModalityClassification:
+# Editing is only considered when the caller has already established that an
+# authenticated image is available. This keeps phrases such as "change the
+# schedule" on the text path and prevents an upload from being edited merely
+# because it exists in the conversation.
+IMAGE_EDITING_PATTERNS = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"\b(edit|modify|alter|retouch|rework|transform)\b.{0,100}\b(image|photo|picture|render(?:ing)?|visual|facade|interior|exterior|scene|design)\b",
+        r"\b(change|replace|remove|add|swap|turn|convert)\b.{0,120}\b(facade|material|stone|brick|wood|concrete|window|door|frame|roof|lighting|scene|background|sky|landscap(?:e|ing)|object|element|image|photo|render(?:ing)?)\b",
+        r"\bkeep\b.{0,100}\b(?:same|unchanged|everything)\b.{0,100}\b(?:but|except|while)\b",
+        r"\bmake\b.{0,100}\b(facade|wall|window|frame|roof|material|lighting|scene|background|sky|landscap(?:e|ing))\b.{0,100}\b(?:black|white|stone|brick|wood|concrete|sunset|night|day|warmer|cooler|brighter|darker)\b",
+    )
+)
+
+
+def classify_modality(prompt: str, *, has_image: bool = False) -> ModalityClassification:
     normalized_prompt = " ".join(prompt.split())
 
     if re.search(
@@ -36,6 +51,14 @@ def classify_modality(prompt: str) -> ModalityClassification:
             modality=Modality.TEXT,
             reason="request discusses image technology rather than a visual asset",
         )
+
+    if has_image:
+        for pattern in IMAGE_EDITING_PATTERNS:
+            if pattern.search(normalized_prompt):
+                return ModalityClassification(
+                    modality=Modality.IMAGE_EDITING,
+                    reason="explicit image modification request with authenticated image context",
+                )
 
     for pattern in IMAGE_ANALYSIS_PATTERNS:
         if pattern.search(normalized_prompt):
