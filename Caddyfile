@@ -2,6 +2,14 @@ http://ai.ctc-arch.lan, http://ai.ctc-arch.local {
 	redir https://{host}{uri} 308
 }
 
+# Temporary LAN validation entry point. Direct IP requests do not have a
+# locally trusted DNS certificate, so keep this path on HTTP and expose only
+# Open WebUI. Windows Firewall restricts port 80 to the active private subnet.
+http:// {
+	encode zstd gzip
+	reverse_proxy open-webui:8080
+}
+
 https://ai.ctc-arch.lan, https://ai.ctc-arch.local {
 	tls internal
 	encode zstd gzip
