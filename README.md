@@ -190,8 +190,9 @@ initialization and recovery on a cloned host.
 
 The reverse proxy binds to localhost by default. SUPERADMIN can request LAN
 exposure from the System page, but a privileged container is never used: an
-operator must apply the request with the fixed host helper documented in
-[docs/lan-access.md](docs/lan-access.md).
+administrator performs a one-time installation of the protected, fixed-function
+Windows LAN controller documented in [docs/lan-access.md](docs/lan-access.md).
+After installation, dashboard enable/disable requests apply automatically.
 
 Employees also have a dedicated asynchronous Video Generation workspace backed
 by OpenRouter's video API. Model tiers, supported options, pricing estimates,

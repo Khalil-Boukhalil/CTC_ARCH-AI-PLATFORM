@@ -12,7 +12,7 @@ import SystemSection from "./components/SystemSection";
 import Unavailable from "./components/Unavailable";
 import UsageChart from "./components/UsageChart";
 import UserModelUsageTable from "./components/UserModelUsageTable";
-import { buildEmployeeRows, loadConsoleData, updateLanAccess } from "./dataSources";
+import { buildEmployeeRows, loadConsoleData, loadLanAccess, updateLanAccess } from "./dataSources";
 import { summariseProviders } from "./modelUsage";
 
 const openWebUIUrl = import.meta.env.VITE_OPENWEBUI_URL || "/";
@@ -152,6 +152,23 @@ export default function App() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!data?.access?.is_superadmin) return undefined;
+    const refreshLan = async () => {
+      try {
+        const lan = await loadLanAccess();
+        setData((currentData) => currentData ? ({ ...currentData, lan }) : currentData);
+      } catch {
+        setData((currentData) => currentData?.lan ? ({
+          ...currentData,
+          lan: { ...currentData.lan, controller_available: false, display_status: "error", last_error: "LAN controller status is unavailable." },
+        }) : currentData);
+      }
+    };
+    const timer = window.setInterval(refreshLan, 3000);
+    return () => window.clearInterval(timer);
+  }, [data?.access?.is_superadmin]);
 
   const changeLanAccess = useCallback(async (enabled) => {
     const lan = await updateLanAccess(enabled);

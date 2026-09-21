@@ -1,9 +1,12 @@
 export function lanStateLabel(state) {
   if (!state) return "Unavailable";
-  if (state.host_action_required) {
-    return state.requested_enabled ? "Enable requested" : "Disable requested";
-  }
-  return state.effective_enabled ? "Enabled" : "Disabled";
+  return ({
+    enabled: "Enabled",
+    disabled: "Disabled",
+    enabling: "Enabling…",
+    disabling: "Disabling…",
+    error: "Error",
+  })[state.display_status] ?? "Error";
 }
 
 export function lanActionLabel(state) {

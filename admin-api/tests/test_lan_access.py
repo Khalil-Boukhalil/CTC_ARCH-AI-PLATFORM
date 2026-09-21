@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,6 +39,13 @@ def state(**changes):
         "applied_at": None,
         "updated_at": None,
         "last_error": None,
+        "apply_status": "idle",
+        "applying_version": None,
+        "controller_id": None,
+        "controller_version": None,
+        "controller_last_seen_at": None,
+        "controller_subnet": None,
+        "controller_host_ip": None,
     }
     value.update(changes)
     return value
@@ -112,11 +120,29 @@ def test_store_failure_is_safe_and_reported(monkeypatch):
     assert "offline" not in response.text
 
 
+def test_controller_lifecycle_is_derived_from_verified_state():
+    now = datetime.now(timezone.utc)
+    unavailable = lan_access._serialize(state())
+    enabling = lan_access._serialize(state(requested_enabled=True, controller_last_seen_at=now))
+    enabled = lan_access._serialize(state(requested_enabled=True, effective_enabled=True, controller_last_seen_at=now))
+    disabling = lan_access._serialize(state(requested_enabled=False, effective_enabled=True, controller_last_seen_at=now))
+    stale = lan_access._serialize(state(requested_enabled=True, effective_enabled=True, controller_last_seen_at=now - timedelta(minutes=1)))
+    assert unavailable["display_status"] == "error"
+    assert enabling["display_status"] == "enabling"
+    assert enabled["display_status"] == "enabled"
+    assert disabling["display_status"] == "disabling"
+    assert stale["display_status"] == "error"
+
+
 def test_host_result_validation_rejects_unsafe_values_before_database():
     with pytest.raises(ValueError, match="subnet is required"):
         lan_cli.record_result(True, "host:test")
     with pytest.raises(ValueError):
         lan_cli.record_result(True, "host:test", "192.168.1.7/24")
+    with pytest.raises(ValueError, match="outside"):
+        lan_cli.heartbeat("host:test", "1.0.0", "192.168.1.0/24", "10.0.0.4")
+    with pytest.raises(ValueError, match="identity"):
+        lan_cli.record_result(False, "browser:attacker")
 
 
 class ResultCursor:

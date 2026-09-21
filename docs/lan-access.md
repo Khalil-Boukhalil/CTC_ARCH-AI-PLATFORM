@@ -1,57 +1,87 @@
-# LAN access management
+# Automatic LAN access controller
 
-## Security model
+## Architecture and trust boundary
 
-The safe default is `CTC_WEB_BIND_ADDRESS=127.0.0.1`, which publishes Caddy only
-on the host loopback interface. PostgreSQL, Redis, LiteLLM, AI Router, Admin API,
-artifact service, Open WebUI and the dashboard remain unpublished on every
-Docker interface in both modes.
+The Admin Dashboard records a SUPERADMIN's desired state in PostgreSQL. A
+fixed-function Windows Scheduled Task polls that versioned state every five
+seconds and understands only enable or disable. It reports a heartbeat,
+applying state, verified effective state and sanitized failures back through a
+fixed Admin API CLI. The dashboard polls every three seconds and displays
+Disabled, Enabling, Enabled, Disabling or Error.
 
-The Admin Dashboard does not control Docker or Windows. A SUPERADMIN action at
-`/admin/` records a requested state in PostgreSQL and writes an audit entry. It
-does not claim success. The UI shows the effective state and “host action
-required” until an operator applies it. This avoids mounting the Docker socket,
-running a privileged container, or accepting shell commands from a browser.
+The controller is not a web service and has no listening management port. It
+does not accept shell commands, command text, Docker arguments, paths, subnets
+or ports from the browser. Its installed script and configuration are copied to
+`C:\Program Files\CTC ARCH\LanController` and ACLed to SYSTEM and the local
+Administrators group. The SYSTEM task never executes scripts or Compose files
+from the user-writable project checkout.
 
-## Enable
+Caddy remains published only on `127.0.0.1:80/443` in both states. When enabled,
+the controller creates exactly two Windows TCP port-proxy entries from the
+host's validated private IPv4 address to loopback ports 80/443, plus two named
+Private-profile firewall allow rules limited to the configured CIDR. When
+disabled it removes only its tracked proxies and allow rules and installs named
+fail-closed block rules for remote traffic to ports 80/443. Internal Docker
+services are inspected on every transition and must have no published ports.
 
-1. Sign in as SUPERADMIN, open **System → LAN Access**, and select **Enable LAN
-   Access**.
-2. On the Windows host, open elevated PowerShell in the project root and run:
+## One-time installation
 
-   ```powershell
-   .\scripts\deployment\Set-CTCArchLanAccess.ps1 -ApplyRequestedState -LanSubnet '192.168.1.0/24' -ConfirmConfiguration
-   ```
+Open an elevated Windows PowerShell in the project root and run:
 
-   Use the canonical CIDR of the actual trusted employee subnet. The helper
-   refuses Public networks and subnets that do not contain an active host IPv4
-   address. It creates only the named CTC rules for TCP 80/443 on the Private
-   profile, changes the allowlisted bind value to `0.0.0.0`, recreates only
-   Caddy, verifies the binding, and verifies every internal container still has
-   no published port.
-3. Configure local DNS (or a temporary client hosts entry) so
-   `ai.ctc-arch.lan` resolves to the host's private IPv4 address. Install/trust
-   Caddy's internal root certificate on managed clients if that deployment mode
-   is used. Do not configure router port forwarding or public DNS exposure.
-4. From another LAN device run
-   `Test-CTCArchLanClient.ps1 -Hostname ai.ctc-arch.lan`. It must reach only
-   80/443 and must reject 5432, 4000, 8000, 8080, 5000 and 11434.
+```powershell
+.\scripts\deployment\Install-CTCArchLanController.ps1 `
+  -LanSubnet '192.168.10.0/24' `
+  -ConfirmConfiguration
+```
 
-## Disable
+Use the canonical CIDR for the trusted employee LAN. The installer refuses a
+Public active network, a subnet that does not contain an active host IPv4
+address, or a Docker CLI resolved from a user-writable location. It:
 
-1. Select **Disable LAN Access** in the SUPERADMIN panel.
-2. Run:
+1. protects the installed controller under Program Files;
+2. resets `CTC_WEB_BIND_ADDRESS=127.0.0.1` and recreates only Caddy once;
+3. establishes the disabled/blocking baseline;
+4. registers `CTC ARCH LAN Controller` as an elevated SYSTEM task at startup;
+5. starts it immediately.
 
-   ```powershell
-   .\scripts\deployment\Set-CTCArchLanAccess.ps1 -ApplyRequestedState -ConfirmConfiguration
-   ```
+After this one-time installation, normal operation requires only the dashboard
+button. If Docker Desktop or the task is unavailable, the heartbeat becomes
+stale and the dashboard reports Error rather than claiming Enabled.
 
-The helper first restores the loopback-only bind, recreates Caddy, verifies it,
-then removes only `CTC-ARCH HTTPS (LAN)` and `CTC-ARCH HTTP Redirect (LAN)`.
-It never disables Windows Firewall globally. If any apply step fails, it attempts
-to restore loopback-only binding and remove those two rules, records a sanitized
-failure, and leaves the dashboard in a visible pending/error state.
+Configure internal DNS so `ai.ctc-arch.lan` resolves to the host private IPv4
+address and install/trust Caddy's internal root certificate on managed clients.
+Do not add public DNS or router port forwarding.
 
-`ai.ctc-arch.local` remains the intended local-machine name. LAN clients should
-use the managed `ai.ctc-arch.lan` name and trusted HTTPS, not the temporary
-plain-HTTP IP path.
+## Verification
+
+After enabling, run from a managed LAN client:
+
+```powershell
+.\Test-CTCArchLanClient.ps1 -Hostname ai.ctc-arch.lan
+```
+
+Only 80/443 may be reachable. Ports 5432, 4000, 5000, 8000, 8080, 8100, 6379
+and 11434 must remain unreachable. On the host, the Caddy container must still
+show only `127.0.0.1:80/443`; LAN listening is owned by Windows portproxy, not a
+broad Docker publication.
+
+## Recovery and uninstall
+
+The old helper is retained only as a fixed recovery trigger for the protected
+installed controller:
+
+```powershell
+.\scripts\deployment\Set-CTCArchLanAccess.ps1 -ApplyRequestedState -ConfirmConfiguration
+```
+
+To uninstall, first request Disabled and wait for the dashboard to confirm it,
+then run elevated:
+
+```powershell
+.\scripts\deployment\Uninstall-CTCArchLanController.ps1 -ConfirmRemoval
+```
+
+The uninstaller performs fail-closed cleanup before removing the Scheduled Task
+and protected installation. Blocking rules remain in place so uninstall cannot
+silently expose a stale broad listener. Remove those named block rules manually
+only if the entire CTC ARCH deployment is also being removed.

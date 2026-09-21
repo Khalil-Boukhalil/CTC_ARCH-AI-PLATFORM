@@ -1,10 +1,7 @@
-"""SUPERADMIN LAN state API.
-
-The API records intent only. A host operator applies it with the fixed-function
-PowerShell helper; containers receive no Docker socket or host command access.
-"""
+"""SUPERADMIN LAN state API coordinated with a fixed-function host controller."""
 
 from contextlib import closing, contextmanager
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
@@ -40,22 +37,28 @@ def _transaction():
 
 def _serialize(row):
     result = dict(row)
-    for key in ("requested_at", "applied_at", "updated_at"):
+    heartbeat = result.get("controller_last_seen_at")
+    controller_available = bool(
+        heartbeat
+        and heartbeat >= datetime.now(timezone.utc) - timedelta(seconds=20)
+    )
+    for key in ("requested_at", "applied_at", "updated_at", "controller_last_seen_at"):
         if result.get(key):
             result[key] = result[key].isoformat()
     if result.get("lan_subnet") is not None:
         result["lan_subnet"] = str(result["lan_subnet"])
+    result["controller_available"] = controller_available
     result["host_action_required"] = (
         result["requested_enabled"] != result["effective_enabled"]
         or bool(result.get("last_error"))
+        or not controller_available
     )
-    result["host_command"] = (
-        ".\\scripts\\deployment\\Set-CTCArchLanAccess.ps1 "
-        "-ApplyRequestedState -LanSubnet '<LAN-CIDR>' -ConfirmConfiguration"
-        if result["requested_enabled"]
-        else ".\\scripts\\deployment\\Set-CTCArchLanAccess.ps1 "
-        "-ApplyRequestedState -ConfirmConfiguration"
-    )
+    if result.get("last_error") or not controller_available:
+        result["display_status"] = "error"
+    elif result["requested_enabled"] != result["effective_enabled"]:
+        result["display_status"] = "enabling" if result["requested_enabled"] else "disabling"
+    else:
+        result["display_status"] = "enabled" if result["effective_enabled"] else "disabled"
     return result
 
 
@@ -81,6 +84,8 @@ def request_state(enabled, user):
                    requested_by_email = %s,
                    requested_at = now(),
                    last_error = NULL,
+                   apply_status = 'idle',
+                   applying_version = NULL,
                    version = version + 1,
                    updated_at = now()
              WHERE id = 1

@@ -220,6 +220,10 @@ export function updateLanAccess(enabled) {
   return superadminRequest("/lan", { method: "PUT", body: { enabled } });
 }
 
+export function loadLanAccess() {
+  return superadminRequest("/lan");
+}
+
 export function loadCostOverview(month) {
   return costsRequest(`/overview${month ? `?month=${encodeURIComponent(month)}` : ""}`);
 }

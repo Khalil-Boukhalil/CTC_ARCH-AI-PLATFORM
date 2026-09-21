@@ -3,10 +3,12 @@ import test from "node:test";
 
 import { lanActionLabel, lanStateLabel } from "../src/lanAccess.js";
 
-test("LAN labels distinguish effective state from a pending host request", () => {
-  assert.equal(lanStateLabel({ effective_enabled: false, requested_enabled: false, host_action_required: false }), "Disabled");
-  assert.equal(lanStateLabel({ effective_enabled: false, requested_enabled: true, host_action_required: true }), "Enable requested");
-  assert.equal(lanStateLabel({ effective_enabled: true, requested_enabled: false, host_action_required: true }), "Disable requested");
+test("LAN labels reflect the verified controller lifecycle", () => {
+  assert.equal(lanStateLabel({ display_status: "disabled" }), "Disabled");
+  assert.equal(lanStateLabel({ display_status: "enabling" }), "Enabling…");
+  assert.equal(lanStateLabel({ display_status: "enabled" }), "Enabled");
+  assert.equal(lanStateLabel({ display_status: "disabling" }), "Disabling…");
+  assert.equal(lanStateLabel({ display_status: "error" }), "Error");
 });
 
 test("LAN action reverses the requested state rather than claiming immediate host effect", () => {
