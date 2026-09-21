@@ -29,8 +29,10 @@ services:
       admin-dashboard:
         condition: service_healthy
     ports:
-      - "80:80"
-      - "443:443"
+      # Local-only is the safe default. The host-side LAN helper changes this
+      # allowlisted value to 0.0.0.0 only after subnet firewall validation.
+      - "${CTC_WEB_BIND_ADDRESS:-127.0.0.1}:80:80"
+      - "${CTC_WEB_BIND_ADDRESS:-127.0.0.1}:443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

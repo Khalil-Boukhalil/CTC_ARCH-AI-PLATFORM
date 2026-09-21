@@ -1,4 +1,5 @@
 import Unavailable from "./Unavailable";
+import LanAccessPanel from "./LanAccessPanel";
 
 /**
  * Platform status, limited to what this dashboard can genuinely observe.
@@ -9,11 +10,14 @@ import Unavailable from "./Unavailable";
  * the nine-service stack has no endpoint reachable from the browser, and is
  * listed as unknown rather than shown as green.
  */
-export default function SystemSection({ dependencies, lastUpdated }) {
+export default function SystemSection({ dependencies, lastUpdated, access, lan, onLanChange }) {
   const { observed, notObservable } = dependencies;
 
   return (
     <>
+      <div className="console-grid">
+        <LanAccessPanel access={access} lan={lan} onChange={onLanChange} />
+      </div>
       <div className="console-grid console-grid--two">
         <article className="console-panel">
           <div className="console-panel-head">

@@ -28,25 +28,26 @@ function dependency(name, description, state, detail) {
 }
 
 export async function loadConsoleData() {
-  const [usageResponse, modelResponse, collaborationResponse] = await Promise.all([
+  const [usageResponse, modelResponse, collaborationResponse, accessResponse] = await Promise.all([
     fetch(`${adminApiUrl}/admin/usage`, REQUEST_OPTIONS),
     fetch(`${adminApiUrl}/admin/model-usage`, REQUEST_OPTIONS),
     // Collaboration analytics is allowed to fail independently: the rest of the
     // console is still useful without it.
     fetch(`${adminApiUrl}/admin/collaboration/analytics`, REQUEST_OPTIONS).catch(() => null),
+    fetch(`${adminApiUrl}/admin/platform/access`, REQUEST_OPTIONS),
   ]);
 
-  const accessResponse = [usageResponse, modelResponse].find(
+  const deniedResponse = [usageResponse, modelResponse, accessResponse].find(
     (item) => item.status === 401 || item.status === 403,
   );
-  if (accessResponse?.status === 401) {
+  if (deniedResponse?.status === 401) {
     const error = new Error(
       "Sign in to Open WebUI with an administrator account, then refresh this page.",
     );
     error.kind = "unauthenticated";
     throw error;
   }
-  if (accessResponse?.status === 403) {
+  if (deniedResponse?.status === 403) {
     const error = new Error("Your Open WebUI account does not have administrator access.");
     error.kind = "forbidden";
     throw error;
@@ -60,9 +61,14 @@ export async function loadConsoleData() {
     const body = await modelResponse.json().catch(() => ({}));
     throw new Error(body.detail || `Model analytics API returned HTTP ${modelResponse.status}`);
   }
+  if (!accessResponse.ok) {
+    const body = await accessResponse.json().catch(() => ({}));
+    throw new Error(body.detail || `Platform access API returned HTTP ${accessResponse.status}`);
+  }
 
   const users = await usageResponse.json();
   const modelUsage = await modelResponse.json();
+  const access = await accessResponse.json();
   if (!Array.isArray(users) || !Array.isArray(modelUsage.models) || !Array.isArray(modelUsage.users)) {
     throw new Error("Admin API returned an unexpected response.");
   }
@@ -77,9 +83,16 @@ export async function loadConsoleData() {
     collaborationError = "Collaboration analytics is unreachable";
   }
 
+  let lan = null;
+  if (access.is_superadmin) {
+    lan = await superadminRequest("/lan");
+  }
+
   return {
     users,
     modelUsage,
+    access,
+    lan,
     collaboration,
     collaborationError,
     dependencies: deriveDependencies({ collaborationResponse }),
@@ -176,6 +189,27 @@ async function costsRequest(path, { method = "GET", body } = {}) {
     throw error;
   }
   return payload;
+}
+
+async function superadminRequest(path, { method = "GET", body } = {}) {
+  const response = await fetch(`${adminApiUrl}/admin/superadmin${path}`, {
+    method,
+    credentials: "include",
+    headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(payload.detail) ? payload.detail.map((item) => item.msg).join("; ") : payload.detail;
+    const error = new Error(detail || `SUPERADMIN API returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+export function updateLanAccess(enabled) {
+  return superadminRequest("/lan", { method: "PUT", body: { enabled } });
 }
 
 export function loadCostOverview(month) {

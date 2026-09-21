@@ -188,6 +188,11 @@ role and are keyed by stable authenticated user UUIDs. No password or bypass is
 stored in the repository. See [docs/superadmin.md](docs/superadmin.md) for secure
 initialization and recovery on a cloned host.
 
+The reverse proxy binds to localhost by default. SUPERADMIN can request LAN
+exposure from the System page, but a privileged container is never used: an
+operator must apply the request with the fixed host helper documented in
+[docs/lan-access.md](docs/lan-access.md).
+
 - **Authenticated users:** every workspace and API action requires an Open WebUI
   session; self-signup is disabled.
 - **Ownership:** chats, uploads, generated artifacts and edits are enforced server-side

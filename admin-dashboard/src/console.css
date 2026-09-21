@@ -1584,6 +1584,35 @@ a {
 	color: var(--ctc-danger);
 }
 
+.command-block {
+	display: block;
+	margin-top: 10px;
+	padding: 10px 12px;
+	overflow-wrap: anywhere;
+	border: 1px solid var(--ctc-line);
+	border-radius: var(--ctc-r);
+	background: var(--ctc-surface-2);
+	font-family: var(--ctc-mono);
+	font-size: 0.78rem;
+}
+
+.detail-list {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+}
+
+.detail-list div {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--ctc-line-soft);
+}
+
+.detail-list dt { color: var(--ctc-text-3); }
+.detail-list dd { margin: 0; font-weight: 600; }
+
 .notice--error {
 	border-color: var(--ctc-danger);
 	background: var(--ctc-danger-tint);

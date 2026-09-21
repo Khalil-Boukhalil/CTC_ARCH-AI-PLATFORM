@@ -9,6 +9,7 @@ from collaboration import router as collaboration_router
 from costs import router as costs_router
 from collaboration_v3 import admin_router as collaboration_admin_router, router as collaboration_v3_router
 from database import get_model_usage_rows, get_openwebui_users, get_usage_by_user
+from lan_access import router as lan_router
 from platform_roles import bootstrap_superadmins, is_superadmin
 
 
@@ -137,6 +138,7 @@ def superadmin_status(request: Request):
 
 app.include_router(admin_router)
 app.include_router(superadmin_router)
+app.include_router(lan_router)
 app.include_router(collaboration_router)
 app.include_router(collaboration_v3_router)
 app.include_router(collaboration_admin_router)

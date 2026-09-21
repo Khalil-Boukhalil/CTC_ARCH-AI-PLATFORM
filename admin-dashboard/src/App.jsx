@@ -12,7 +12,7 @@ import SystemSection from "./components/SystemSection";
 import Unavailable from "./components/Unavailable";
 import UsageChart from "./components/UsageChart";
 import UserModelUsageTable from "./components/UserModelUsageTable";
-import { buildEmployeeRows, loadConsoleData } from "./dataSources";
+import { buildEmployeeRows, loadConsoleData, updateLanAccess } from "./dataSources";
 import { summariseProviders } from "./modelUsage";
 
 const openWebUIUrl = import.meta.env.VITE_OPENWEBUI_URL || "/";
@@ -152,6 +152,12 @@ export default function App() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const changeLanAccess = useCallback(async (enabled) => {
+    const lan = await updateLanAccess(enabled);
+    setData((currentData) => ({ ...currentData, lan }));
+    return lan;
+  }, []);
 
   const employeeRows = useMemo(
     () => (data ? buildEmployeeRows(data.users, data.modelUsage.users) : []),
@@ -490,7 +496,15 @@ export default function App() {
                 <CollaborationSection collaboration={data.collaboration} error={data.collaborationError} />
               ) : null}
 
-              {section === "system" ? <SystemSection dependencies={data.dependencies} lastUpdated={lastUpdated} /> : null}
+              {section === "system" ? (
+                <SystemSection
+                  dependencies={data.dependencies}
+                  lastUpdated={lastUpdated}
+                  access={data.access}
+                  lan={data.lan}
+                  onLanChange={changeLanAccess}
+                />
+              ) : null}
 
               <footer className="console-foot">
                 <span>CTC ARCH AI · Administrator console</span>
