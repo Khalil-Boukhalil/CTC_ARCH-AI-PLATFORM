@@ -115,6 +115,18 @@ def test_config_requires_auth_and_maps_tiers_with_reliable_estimates():
     assert SECRET not in response.text
 
 
+def test_provider_client_uses_server_side_bearer_and_documented_base_url(monkeypatch):
+    monkeypatch.setattr(video, "video_client_factory", video.OpenRouterVideoClient)
+    monkeypatch.setenv("OPENROUTER_VIDEO_BASE_URL", "https://openrouter.ai/api/v1")
+    client = video.OpenRouterVideoClient()
+    try:
+        assert client.base_url == "https://openrouter.ai/api/v1"
+        assert client.client.headers["Authorization"] == f"Bearer {SECRET}"
+        assert client.client.headers["Content-Type"] == "application/json"
+    finally:
+        client.close()
+
+
 def test_authenticated_generation_uses_server_mapping_and_never_exposes_key(monkeypatch):
     monkeypatch.setattr(video, "enforce_rate_limit", lambda _user_id: None)
     monkeypatch.setattr(video, "create_job", lambda user, body, tier: job(status="submitting"))
@@ -219,7 +231,10 @@ def test_completed_poll_records_provider_cost_and_output_count(monkeypatch):
         def __init__(self): self.params = None
         def __enter__(self): return self
         def __exit__(self, *args): return False
-        def execute(self, _query, params): self.params = params
+        def execute(self, _query, params):
+            self.params = params
+            assert isinstance(params[-1], str)
+            UUID(params[-1])
         def fetchone(self): return job(status=self.params[0], output_count=self.params[2], provider_cost_usd=self.params[3])
     class Connection:
         def __init__(self): self.value = Cursor(); self.committed = False
@@ -233,3 +248,51 @@ def test_completed_poll_records_provider_cost_and_output_count(monkeypatch):
     assert result["provider_cost_usd"] == Decimal("2.5")
     assert result["output_count"] == 1
     assert connection.committed is True
+
+
+def test_create_job_adapts_uuid_to_database_text(monkeypatch):
+    class Cursor:
+        def __init__(self):
+            self.query = ""
+            self.params = None
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def execute(self, query, params=None):
+            self.query = query
+            self.params = params
+        def fetchone(self):
+            if "count(*)" in self.query:
+                return {"count": 0}
+            if "INSERT INTO ctc_video.jobs" in self.query:
+                assert isinstance(self.params[0], str)
+                UUID(self.params[0])
+                return job(id=self.params[0], status="submitting")
+            return None
+    class Connection:
+        def __init__(self): self.cursor_value = Cursor(); self.committed = False
+        def cursor(self, **_kwargs): return self.cursor_value
+        def commit(self): self.committed = True
+        def rollback(self): pass
+        def close(self): pass
+    connection = Connection()
+    monkeypatch.setattr(video, "_connection", lambda: connection)
+    body = video.VideoRequest(prompt="A safe database test", tier="LITE", aspect_ratio="16:9", duration=4, resolution="720p")
+    created = video.create_job({"id": USER_ID, "email": "user@example.com"}, body, {"model_id": "test/lite"})
+    assert isinstance(created["id"], str)
+    assert connection.committed is True
+
+
+def test_job_lookup_adapts_path_uuid_to_database_text(monkeypatch):
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def execute(self, _query, params):
+            assert isinstance(params[0], str)
+            UUID(params[0])
+        def fetchone(self): return job()
+    class Connection:
+        def cursor(self, **_kwargs): return Cursor()
+        def close(self): pass
+    monkeypatch.setattr(video, "_connection", lambda: Connection())
+    found = video.get_job(UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), USER_ID)
+    assert found["user_id"] == USER_ID

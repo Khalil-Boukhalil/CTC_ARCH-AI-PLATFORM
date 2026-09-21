@@ -145,6 +145,11 @@ _catalog_lock = threading.Lock()
 _catalog_cache = {"expires": 0.0, "models": None}
 
 
+def _db_uuid(value):
+    """psycopg2 does not adapt stdlib UUID values unless globally registered."""
+    return str(value)
+
+
 def configured_tiers():
     result = {}
     for tier, variable in TIER_ENV.items():
@@ -279,7 +284,7 @@ def _serialize_job(row):
 
 
 def create_job(user, body, tier):
-    job_id = uuid4()
+    job_id = _db_uuid(uuid4())
     prompt_hash = hashlib.sha256(body.prompt.encode("utf-8")).hexdigest()
     try:
         max_active = positive_env_int("VIDEO_MAX_ACTIVE_JOBS_PER_USER", 2)
@@ -326,7 +331,7 @@ def update_submitted(job_id, payload):
             cursor.execute(
                 """UPDATE ctc_video.jobs SET provider_job_id=%s, provider_generation_id=%s,
                      status=%s, updated_at=now() WHERE id=%s RETURNING *""",
-                (provider_id, payload.get("generation_id"), status, job_id),
+                (provider_id, payload.get("generation_id"), status, _db_uuid(job_id)),
             )
             row = cursor.fetchone()
         connection.commit()
@@ -339,7 +344,7 @@ def fail_job(job_id, message):
             cursor.execute(
                 """UPDATE ctc_video.jobs SET status='failed', error_message=%s,
                      updated_at=now(), completed_at=now() WHERE id=%s""",
-                (str(message)[:500], job_id),
+                (str(message)[:500], _db_uuid(job_id)),
             )
         connection.commit()
 
@@ -347,7 +352,7 @@ def fail_job(job_id, message):
 def get_job(job_id, user_id):
     with closing(_connection()) as connection:
         with connection.cursor(cursor_factory=RealDictCursor) as cursor:
-            cursor.execute("SELECT * FROM ctc_video.jobs WHERE id=%s AND user_id=%s", (job_id, user_id))
+            cursor.execute("SELECT * FROM ctc_video.jobs WHERE id=%s AND user_id=%s", (_db_uuid(job_id), user_id))
             row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Video job not found")
@@ -385,7 +390,7 @@ def update_polled(job, payload):
                      updated_at=now(), completed_at=CASE WHEN %s THEN now() ELSE completed_at END
                    WHERE id=%s RETURNING *""",
                 (status, payload.get("generation_id"), len(urls), cost,
-                 error_message[:500] if error_message else None, status in TERMINAL_STATUSES, job["id"]),
+                 error_message[:500] if error_message else None, status in TERMINAL_STATUSES, _db_uuid(job["id"])),
             )
             row = cursor.fetchone()
         connection.commit()
