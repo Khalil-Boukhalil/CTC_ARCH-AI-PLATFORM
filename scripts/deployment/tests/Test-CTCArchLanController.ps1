@@ -23,6 +23,12 @@ foreach ($required in @("ProgramFiles", "icacls.exe", "S-1-5-18", "CTC_WEB_BIND_
     if (-not $installer.Contains($required)) { throw "Missing installer safety invariant: $required" }
 }
 if ($installer.Contains('LanSubnet')) { throw "Installer must not require or persist a LAN subnet." }
+$stopIndex = $installer.IndexOf('Stop-ScheduledTask -TaskName $taskName')
+$cleanupIndex = $installer.IndexOf('& $installedController -Mode DisableOnly')
+$copyIndex = $installer.IndexOf('Copy-Item -LiteralPath $sourceController')
+if ($stopIndex -lt 0 -or $cleanupIndex -lt $stopIndex -or $copyIndex -lt $cleanupIndex) {
+    throw "Installer must stop and clean the existing controller before replacing its tracked configuration."
+}
 
 # Execute the actual detection helpers with narrow cmdlet fakes. This verifies
 # CIDR derivation and the fail-closed ambiguous-interface branch without making

@@ -22,7 +22,22 @@ if (-not $dockerPath.StartsWith([IO.Path]::GetFullPath($env:ProgramFiles), [Stri
     throw "Docker CLI must resolve from protected Program Files, not a user-writable path."
 }
 if (-not (Test-Path -LiteralPath $envPath)) { throw "Missing $envPath." }
-if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
+$existingTask = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if ($existingTask) {
+    Stop-ScheduledTask -TaskName $taskName -ErrorAction Stop
+    $stopDeadline = (Get-Date).AddSeconds(15)
+    do {
+        $existingTask = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+        if ($existingTask.State -ne 'Running') { break }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $stopDeadline)
+    if ($existingTask.State -eq 'Running') { throw "The existing LAN controller did not stop safely." }
+    if ((Test-Path -LiteralPath $installedController) -and (Test-Path -LiteralPath $configPath)) {
+        & $installedController -Mode DisableOnly
+        if ($LASTEXITCODE -ne 0) { throw "The existing LAN controller could not remove its applied network state." }
+    }
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+}
 New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
 Copy-Item -LiteralPath $sourceController -Destination $installedController -Force
 [ordered]@{ PreferredInterfaceAlias = $PreferredInterfaceAlias; DockerPath = $dockerPath; AppliedAddresses = @() } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
