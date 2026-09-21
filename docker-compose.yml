@@ -117,6 +117,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       AI_ROUTER_BASE_URL: http://ai-router:8000/v1
       CTC_INTERNAL_API_KEY: ${CTC_INTERNAL_API_KEY:?CTC_INTERNAL_API_KEY must be set (scripts/security/Set-CTCArchInternalServiceKey.ps1)}
+      # Comma-separated Open WebUI user UUIDs. These identities must also retain
+      # the native Open WebUI admin role; no password or bypass is created.
+      CTC_SUPERADMIN_USER_IDS: ${CTC_SUPERADMIN_USER_IDS:-}
       COLLABORATION_FILES_PATH: /data/collaboration-files
     volumes:
       - collaboration_files:/data/collaboration-files

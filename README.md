@@ -183,6 +183,11 @@ Details: [docs/cost-budgets-v1.md](docs/cost-budgets-v1.md).
 
 ## Security
 
+CTC platform SUPERADMIN privileges are separate from Open WebUI's native admin
+role and are keyed by stable authenticated user UUIDs. No password or bypass is
+stored in the repository. See [docs/superadmin.md](docs/superadmin.md) for secure
+initialization and recovery on a cloned host.
+
 - **Authenticated users:** every workspace and API action requires an Open WebUI
   session; self-signup is disabled.
 - **Ownership:** chats, uploads, generated artifacts and edits are enforced server-side

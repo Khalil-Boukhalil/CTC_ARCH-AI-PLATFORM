@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from platform_roles import is_superadmin
+
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -98,4 +100,23 @@ def require_admin_user(
             detail="Open WebUI administrator role required",
         )
 
+    return user
+
+
+def require_superadmin_user(
+    user=Depends(require_admin_user),
+):
+    """Require both a live Open WebUI admin role and the CTC SUPERADMIN grant."""
+    try:
+        allowed = is_superadmin(user.get("id"))
+    except Exception as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SUPERADMIN authorization store is unavailable",
+        ) from error
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CTC SUPERADMIN role required",
+        )
     return user
