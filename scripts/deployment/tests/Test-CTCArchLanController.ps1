@@ -19,7 +19,7 @@ foreach ($required in @('ValidateSet("Run", "RunOnce", "DisableOnly")', '$ports 
     if (-not $controller.Contains($required)) { throw "Missing controller safety invariant: $required" }
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
-foreach ($required in @("ProgramFiles", "icacls.exe", "S-1-5-18", "CTC_WEB_BIND_ADDRESS=127.0.0.1", "New-ScheduledTaskPrincipal")) {
+foreach ($required in @("ProgramFiles", "icacls.exe", "S-1-5-18", "CTC_WEB_BIND_ADDRESS=127.0.0.1", "New-ScheduledTaskPrincipal", "Test-CaddyLoopbackBinding", "Wait-HostWebPortsReleased", "-not (Test-CaddyLoopbackBinding)", "attempt -le 6", "Test-CaddyHealthy")) {
     if (-not $installer.Contains($required)) { throw "Missing installer safety invariant: $required" }
 }
 if ($installer.Contains('LanSubnet')) { throw "Installer must not require or persist a LAN subnet." }

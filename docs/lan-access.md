@@ -44,7 +44,9 @@ with `-PreferredInterfaceAlias '<exact physical adapter name>'`.
 The installer also refuses a Docker CLI resolved from a user-writable location. It:
 
 1. protects the installed controller under Program Files;
-2. resets `CTC_WEB_BIND_ADDRESS=127.0.0.1` and recreates only Caddy once;
+2. resets `CTC_WEB_BIND_ADDRESS=127.0.0.1`; if Caddy is not already correct,
+   stops it, waits for Docker Desktop's host sockets to quiesce, recreates only
+   Caddy, and retries transient port-binding failures before verifying health;
 3. establishes the disabled/blocking baseline;
 4. registers `CTC ARCH LAN Controller` as an elevated SYSTEM task at startup;
 5. starts it immediately.

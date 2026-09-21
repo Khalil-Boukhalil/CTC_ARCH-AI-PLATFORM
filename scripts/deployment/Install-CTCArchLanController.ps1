@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
-if (-not $ConfirmConfiguration) { throw "Pass -ConfirmConfiguration after reviewing the LAN subnet." }
+if (-not $ConfirmConfiguration) { throw "Pass -ConfirmConfiguration after reviewing the controller installation changes." }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run this installer elevated." }
@@ -33,8 +33,64 @@ $lines = [Collections.Generic.List[string]]::new(); $found = $false
 foreach ($line in [IO.File]::ReadAllLines($envPath)) { if ($line -match '^CTC_WEB_BIND_ADDRESS=') { $lines.Add("CTC_WEB_BIND_ADDRESS=127.0.0.1"); $found = $true } else { $lines.Add($line) } }
 if (-not $found) { $lines.Add("CTC_WEB_BIND_ADDRESS=127.0.0.1") }
 [IO.File]::WriteAllLines($envPath, $lines, $utf8)
+
+function Test-CaddyLoopbackBinding {
+    $raw = & $dockerPath inspect ctc-reverse-proxy --format '{{json .HostConfig.PortBindings}}' 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $raw) { return $false }
+    try { $bindings = $raw | ConvertFrom-Json } catch { return $false }
+    foreach ($port in @('80/tcp', '443/tcp')) {
+        $binding = $bindings.$port
+        if (-not $binding -or @($binding).Count -ne 1 -or $binding[0].HostIp -ne '127.0.0.1' -or $binding[0].HostPort -ne $port.Split('/')[0]) { return $false }
+    }
+    return $true
+}
+function Test-CaddyHealthy {
+    $status = & $dockerPath inspect ctc-reverse-proxy --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' 2>$null
+    return $LASTEXITCODE -eq 0 -and $status -eq 'healthy'
+}
+function Wait-HostWebPortsReleased([int]$TimeoutSeconds = 30) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -in @(80, 443))
+        if ($listeners.Count -eq 0) {
+            # Docker Desktop removes its Windows listener before its internal
+            # wildcard forwarding socket is always reusable. Give that backend
+            # a short quiescence interval before changing 0.0.0.0 to loopback.
+            Start-Sleep -Milliseconds 1000
+            return
+        }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+    $owners = ($listeners | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort) PID $($_.OwningProcess)" }) -join ', '
+    throw "TCP 80/443 did not become free after stopping Caddy: $owners"
+}
+
 Push-Location $projectRoot
-try { & $dockerPath compose up -d --no-deps --force-recreate reverse-proxy | Out-Host; if ($LASTEXITCODE -ne 0) { throw "Could not restore Caddy to loopback-only binding." } } finally { Pop-Location }
+try {
+    $needsRecreate = -not (Test-CaddyLoopbackBinding)
+    if ($needsRecreate) {
+        & $dockerPath compose stop -t 15 reverse-proxy | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Could not stop Caddy before changing its host binding." }
+        Wait-HostWebPortsReleased
+    }
+    $started = $false
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        $arguments = @('compose', 'up', '-d', '--no-deps')
+        if ($needsRecreate -and $attempt -eq 1) { $arguments += '--force-recreate' }
+        $arguments += 'reverse-proxy'
+        & $dockerPath @arguments | Out-Host
+        if ($LASTEXITCODE -eq 0 -and (Test-CaddyLoopbackBinding)) {
+            $healthDeadline = (Get-Date).AddSeconds(45)
+            do {
+                if (Test-CaddyHealthy) { $started = $true; break }
+                Start-Sleep -Seconds 1
+            } while ((Get-Date) -lt $healthDeadline)
+        }
+        if ($started) { break }
+        Start-Sleep -Seconds ([Math]::Min(5, $attempt))
+    }
+    if (-not $started) { throw "Could not restore and verify Caddy on loopback-only TCP 80/443 after six attempts." }
+} finally { Pop-Location }
 & $installedController -Mode DisableOnly
 if ($LASTEXITCODE -ne 0) { throw "Could not establish the fail-closed LAN baseline." }
 $powerShellPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
