@@ -100,10 +100,11 @@ def record_result(enabled, actor, subnet=None, error=None, request_version=None,
                                   applied_by = %s, applied_at = now(),
                                   last_error = %s, apply_status = %s,
                                   applying_version = NULL,
-                                  controller_host_ip = COALESCE(%s, controller_host_ip),
+                                  controller_host_ip = %s,
+                                  controller_subnet = %s,
                                   controller_last_seen_at=now(), updated_at = now()
                             WHERE id = 1 RETURNING *""",
-                        (actor, error, "error" if version_matches else "idle", host_ip),
+                        (actor, error, "error" if version_matches else "idle", host_ip, subnet),
                     )
                     action = "apply_failed"
                 else:

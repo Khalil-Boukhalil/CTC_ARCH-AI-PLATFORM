@@ -178,8 +178,10 @@ function Begin-Apply($Config, [string]$Actor, [int]$Version) {
 }
 function Record-Result($Config, [string]$Actor, [int]$Version, [bool]$Enabled, $Detected = $null, [string]$ErrorText = "") {
     $arguments = @("exec", "ctc-admin-api", "python", "lan_cli.py", "record-result", "--enabled", $Enabled.ToString().ToLowerInvariant(), "--actor", $Actor, "--version", [string]$Version)
-    if ($Detected) { $arguments += @("--host-ip", [string]$Detected.HostIp) }
-    if ($Enabled -and $Detected) { $arguments += @("--subnet", [string]$Detected.Subnet) }
+    if ($Detected) {
+        $arguments += @("--host-ip", [string]$Detected.HostIp)
+        $arguments += @("--subnet", [string]$Detected.Subnet)
+    }
     if ($ErrorText) { $arguments += @("--error", $ErrorText.Substring(0, [Math]::Min(500, $ErrorText.Length))) }
     Invoke-Docker $Config $arguments | Out-Null
 }

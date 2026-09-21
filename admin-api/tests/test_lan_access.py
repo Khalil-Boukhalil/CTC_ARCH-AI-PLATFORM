@@ -149,6 +149,7 @@ class ResultCursor:
     def __init__(self):
         self.row = state(effective_enabled=True, lan_subnet="192.168.1.0/24")
         self.audit_action = None
+        self.failure_params = None
 
     def __enter__(self):
         return self
@@ -158,6 +159,7 @@ class ResultCursor:
 
     def execute(self, query, params=None):
         if "SET effective_enabled = false" in query:
+            self.failure_params = params
             self.row = state(effective_enabled=False, lan_subnet=None, last_error=params[1])
         if "INSERT INTO ctc_admin.lan_audit_log" in query:
             self.audit_action = params[1]
@@ -190,4 +192,5 @@ def test_host_failure_is_recorded_fail_closed(monkeypatch):
     lan_cli.record_result(True, "host:test", error="proxy verification failed")
     assert connection.cursor_value.row["effective_enabled"] is False
     assert connection.cursor_value.audit_action == "apply_failed"
+    assert connection.cursor_value.failure_params[3:] == (None, None)
     assert connection.committed is True
