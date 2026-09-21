@@ -49,7 +49,8 @@ export default function LanAccessPanel({ access, lan, onChange }) {
         <dl className="detail-list">
           <div><dt>Effective state</dt><dd>{lan.effective_enabled ? "Enabled" : "Disabled"}</dd></div>
           <div><dt>Requested state</dt><dd>{lan.requested_enabled ? "Enabled" : "Disabled"}</dd></div>
-          <div><dt>Allowed subnet</dt><dd>{lan.lan_subnet || "None"}</dd></div>
+          <div><dt>Host IP</dt><dd>{lan.controller_host_ip || "Not detected"}</dd></div>
+          <div><dt>Allowed network</dt><dd>{lan.controller_subnet || lan.lan_subnet || "Not detected"}</dd></div>
           <div><dt>Controller</dt><dd>{lan.controller_available ? `Online · ${lan.controller_version || "unknown version"}` : "Unavailable"}</dd></div>
         </dl>
 

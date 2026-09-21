@@ -18,8 +18,8 @@ from the user-writable project checkout.
 
 Caddy remains published only on `127.0.0.1:80/443` in both states. When enabled,
 the controller creates exactly two Windows TCP port-proxy entries from the
-host's validated private IPv4 address to loopback ports 80/443, plus two named
-Private-profile firewall allow rules limited to the configured CIDR. When
+host's detected private IPv4 address to loopback ports 80/443, plus two named
+Private-profile firewall allow rules limited to the detected CIDR. When
 disabled it removes only its tracked proxies and allow rules and installs named
 fail-closed block rules for remote traffic to ports 80/443. Internal Docker
 services are inspected on every transition and must have no published ports.
@@ -30,13 +30,18 @@ Open an elevated Windows PowerShell in the project root and run:
 
 ```powershell
 .\scripts\deployment\Install-CTCArchLanController.ps1 `
-  -LanSubnet '192.168.10.0/24' `
   -ConfirmConfiguration
 ```
 
-Use the canonical CIDR for the trusted employee LAN. The installer refuses a
-Public active network, a subnet that does not contain an active host IPv4
-address, or a Docker CLI resolved from a user-writable location. It:
+No IP address or subnet is stored in the installation command. On every cycle,
+the controller ignores virtual, Docker, WSL, Hyper-V, loopback, VPN/tunnel and
+disconnected adapters; requires exactly one physical adapter with an RFC1918
+IPv4 address and default route; and derives the canonical network from its
+current prefix length. It fails closed on a Public profile or ambiguous multiple
+physical interfaces. For the unusual intentional multi-NIC case, reinstall
+with `-PreferredInterfaceAlias '<exact physical adapter name>'`.
+
+The installer also refuses a Docker CLI resolved from a user-writable location. It:
 
 1. protects the installed controller under Program Files;
 2. resets `CTC_WEB_BIND_ADDRESS=127.0.0.1` and recreates only Caddy once;
@@ -47,6 +52,11 @@ address, or a Docker CLI resolved from a user-writable location. It:
 After this one-time installation, normal operation requires only the dashboard
 button. If Docker Desktop or the task is unavailable, the heartbeat becomes
 stale and the dashboard reports Error rather than claiming Enabled.
+
+If DHCP changes the host address or the computer moves networks, the five-second
+reconciliation loop removes the old port proxies and firewall allow rules before
+applying and verifying the newly detected IP/CIDR. It never continues trusting
+the previous subnet.
 
 Configure internal DNS so `ai.ctc-arch.lan` resolves to the host private IPv4
 address and install/trust Caddy's internal root certificate on managed clients.

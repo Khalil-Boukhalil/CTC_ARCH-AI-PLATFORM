@@ -7,7 +7,7 @@ param([ValidateSet("Run", "RunOnce", "DisableOnly")][string]$Mode = "Run")
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
-$controllerVersion = "1.0.0"
+$controllerVersion = "1.1.0"
 $configPath = Join-Path $PSScriptRoot "controller.json"
 $allowRules = @("CTC-ARCH HTTPS (LAN)", "CTC-ARCH HTTP Redirect (LAN)")
 $blockRules = @("CTC-ARCH HTTPS (LAN Disabled)", "CTC-ARCH HTTP (LAN Disabled)")
@@ -23,7 +23,7 @@ function Assert-Administrator {
 function Read-ControllerConfig {
     if (-not (Test-Path -LiteralPath $configPath)) { throw "Controller configuration is missing." }
     $value = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
-    if (-not $value.LanSubnet -or -not $value.DockerPath) { throw "Controller configuration is incomplete." }
+    if (-not $value.DockerPath) { throw "Controller configuration is incomplete." }
     return $value
 }
 function Save-ControllerConfig($Config) {
@@ -35,23 +35,64 @@ function ConvertTo-IPv4Number([Net.IPAddress]$Address) {
     $bytes = $Address.GetAddressBytes()
     return ([uint64]$bytes[0] -shl 24) -bor ([uint64]$bytes[1] -shl 16) -bor ([uint64]$bytes[2] -shl 8) -bor [uint64]$bytes[3]
 }
-function Resolve-LanAddress([string]$Subnet) {
+function ConvertFrom-IPv4Number([uint64]$Value) {
+    return "$(($Value -shr 24) -band 255).$(($Value -shr 16) -band 255).$(($Value -shr 8) -band 255).$($Value -band 255)"
+}
+function Test-PrivateIPv4([Net.IPAddress]$Address) {
+    $bytes = $Address.GetAddressBytes()
+    return $bytes[0] -eq 10 -or ($bytes[0] -eq 172 -and $bytes[1] -ge 16 -and $bytes[1] -le 31) -or ($bytes[0] -eq 192 -and $bytes[1] -eq 168)
+}
+function Get-DetectedLan($Config) {
+    $excluded = '(?i)(loopback|virtual|hyper-v|vethernet|docker|wsl|vmware|virtualbox|vpn|wireguard|tailscale|tunnel|tap|tun)'
+    $adapters = @(Get-NetAdapter -Physical | Where-Object {
+        $_.Status -eq "Up" -and $_.HardwareInterface -and
+        $_.Name -notmatch $excluded -and $_.InterfaceDescription -notmatch $excluded
+    })
+    $preferredProperty = $Config.PSObject.Properties['PreferredInterfaceAlias']
+    $preferredAlias = if ($preferredProperty) { [string]$preferredProperty.Value } else { "" }
+    if ($preferredAlias) {
+        $adapters = @($adapters | Where-Object Name -eq $preferredAlias)
+        if ($adapters.Count -ne 1) { throw "The explicitly configured physical interface is not active." }
+    }
+    $candidates = @()
+    foreach ($adapter in $adapters) {
+        $configuration = Get-NetIPConfiguration -InterfaceIndex $adapter.ifIndex
+        if (-not $configuration.IPv4DefaultGateway) { continue }
+        $profile = Get-NetConnectionProfile -InterfaceIndex $adapter.ifIndex -ErrorAction SilentlyContinue
+        $addresses = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop | Where-Object {
+            $_.AddressState -eq "Preferred" -and $_.PrefixOrigin -ne "WellKnown" -and $_.IPAddress -notlike "169.254.*"
+        })
+        foreach ($address in $addresses) {
+            $parsed = [Net.IPAddress]::Parse([string]$address.IPAddress)
+            if (-not (Test-PrivateIPv4 $parsed)) { continue }
+            $prefix = [int]$address.PrefixLength
+            if ($prefix -lt 8 -or $prefix -gt 30) { continue }
+            $allBits = [uint64]4294967295
+            $mask = ($allBits -shl (32 - $prefix)) -band $allBits
+            $network = (ConvertTo-IPv4Number $parsed) -band $mask
+            $candidates += [pscustomobject]@{
+                InterfaceAlias = [string]$adapter.Name
+                InterfaceIndex = [int]$adapter.ifIndex
+                HostIp = [string]$address.IPAddress
+                PrefixLength = $prefix
+                Subnet = "$(ConvertFrom-IPv4Number $network)/$prefix"
+                NetworkCategory = if ($profile) { [string]$profile.NetworkCategory } else { "Unknown" }
+            }
+        }
+    }
+    if ($candidates.Count -eq 0) { throw "No active physical Wi-Fi or Ethernet interface has a private IPv4 default route." }
+    if ($candidates.Count -gt 1) { throw "Multiple active physical LAN interfaces are ambiguous; configure PreferredInterfaceAlias explicitly." }
+    return $candidates[0]
+}
+function Assert-PrivateProfile($Detected) {
+    if ($Detected.NetworkCategory -ne "Private") { throw "The detected LAN interface must use the Windows Private network profile before LAN access can be enabled." }
+}
+function Test-CanonicalSubnet([string]$Subnet) {
     $parts = $Subnet.Split('/')
-    if ($parts.Count -ne 2) { throw "Configured LAN subnet is invalid." }
-    $network = $null
-    if (-not [Net.IPAddress]::TryParse($parts[0], [ref]$network) -or $network.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) { throw "Configured LAN subnet is not IPv4." }
-    $prefix = 0
-    if (-not [int]::TryParse($parts[1], [ref]$prefix) -or $prefix -lt 1 -or $prefix -gt 32) { throw "Configured LAN prefix is invalid." }
+    $network = [Net.IPAddress]::Parse($parts[0]); $prefix = [int]$parts[1]
     $allBits = [uint64]4294967295
     $mask = ($allBits -shl (32 - $prefix)) -band $allBits
-    $networkNumber = ConvertTo-IPv4Number $network
-    if (($networkNumber -band $mask) -ne $networkNumber) { throw "LAN subnet must be canonical." }
-    $profiles = @(Get-NetConnectionProfile | Where-Object IPv4Connectivity -ne "Disconnected")
-    if (-not $profiles -or $profiles.NetworkCategory -contains "Public") { throw "An active network profile is Public or unavailable." }
-    $addresses = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceIndex -in $profiles.InterfaceIndex -and $_.IPAddress -ne "127.0.0.1" })
-    $match = $addresses | Where-Object { $candidate = [Net.IPAddress]::Parse($_.IPAddress); ((ConvertTo-IPv4Number $candidate) -band $mask) -eq $networkNumber } | Select-Object -First 1
-    if (-not $match) { throw "No active private host address belongs to $Subnet." }
-    return [string]$match.IPAddress
+    return ((ConvertTo-IPv4Number $network) -band $mask) -eq (ConvertTo-IPv4Number $network)
 }
 function Invoke-Docker($Config, [string[]]$Arguments) {
     $output = & $Config.DockerPath @Arguments 2>&1 | Out-String
@@ -93,14 +134,17 @@ function Set-DisabledNetwork($Config) {
     New-NetFirewallRule -DisplayName $blockRules[0] -Direction Inbound -Action Block -Protocol TCP -LocalPort 443 -Profile Any | Out-Null
     New-NetFirewallRule -DisplayName $blockRules[1] -Direction Inbound -Action Block -Protocol TCP -LocalPort 80 -Profile Any | Out-Null
 }
-function Set-EnabledNetwork($Config, [string]$HostIp) {
+function Set-EnabledNetwork($Config, $Detected) {
+    $HostIp = [string]$Detected.HostIp
+    $Subnet = [string]$Detected.Subnet
+    if (-not (Test-CanonicalSubnet $Subnet)) { throw "Detected LAN subnet is not canonical." }
     Set-DisabledNetwork $Config
     foreach ($port in $ports) { if (Get-PortProxyValue $HostIp $port) { throw "A non-CTC port proxy already owns $HostIp`:$port." } }
     Remove-NamedRules $blockRules
     $ipHelper = Get-Service -Name iphlpsvc
     if ($ipHelper.Status -ne "Running") { Start-Service -Name iphlpsvc }
-    New-NetFirewallRule -DisplayName $allowRules[0] -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $HostIp -LocalPort 443 -RemoteAddress $Config.LanSubnet -Profile Private | Out-Null
-    New-NetFirewallRule -DisplayName $allowRules[1] -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $HostIp -LocalPort 80 -RemoteAddress $Config.LanSubnet -Profile Private | Out-Null
+    New-NetFirewallRule -DisplayName $allowRules[0] -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $HostIp -LocalPort 443 -RemoteAddress $Subnet -Profile Private | Out-Null
+    New-NetFirewallRule -DisplayName $allowRules[1] -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $HostIp -LocalPort 80 -RemoteAddress $Subnet -Profile Private | Out-Null
     foreach ($port in $ports) {
         & $env:SystemRoot\System32\netsh.exe interface portproxy add v4tov4 listenaddress=$HostIp listenport=$Port connectaddress=127.0.0.1 connectport=$Port protocol=tcp | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not create CTC port proxy $HostIp`:$port." }
@@ -108,7 +152,9 @@ function Set-EnabledNetwork($Config, [string]$HostIp) {
     $Config.AppliedAddresses = @($HostIp)
     Save-ControllerConfig $Config
 }
-function Test-NetworkEnabled($Config, [string]$HostIp) {
+function Test-NetworkEnabled($Config, $Detected) {
+    $HostIp = [string]$Detected.HostIp
+    $Subnet = [string]$Detected.Subnet
     if (@($Config.AppliedAddresses).Count -ne 1 -or [string]$Config.AppliedAddresses[0] -ne $HostIp) { return $false }
     foreach ($port in $ports) { if ((Get-PortProxyValue $HostIp $port) -ne "127.0.0.1/$port") { return $false } }
     for ($index = 0; $index -lt $allowRules.Count; $index++) {
@@ -117,53 +163,58 @@ function Test-NetworkEnabled($Config, [string]$HostIp) {
         if (-not $rule -or $rule.Enabled -ne "True" -or $rule.Action -ne "Allow" -or $rule.Profile -notmatch "Private") { return $false }
         $portFilter = $rule | Get-NetFirewallPortFilter
         $addressFilter = $rule | Get-NetFirewallAddressFilter
-        if ([int]$portFilter.LocalPort -ne $ports[$index] -or $addressFilter.LocalAddress -notcontains $HostIp -or $addressFilter.RemoteAddress -notcontains [string]$Config.LanSubnet) { return $false }
+        if ([int]$portFilter.LocalPort -ne $ports[$index] -or $addressFilter.LocalAddress -notcontains $HostIp -or $addressFilter.RemoteAddress -notcontains $Subnet) { return $false }
     }
     if ((Get-Service -Name iphlpsvc).Status -ne "Running") { return $false }
     return $true
 }
 function Get-RequestedState($Config) { return (Invoke-Docker $Config @("exec", "ctc-admin-api", "python", "lan_cli.py", "get-requested") | ConvertFrom-Json) }
-function Send-Heartbeat($Config, [string]$Actor, [string]$HostIp) {
-    Invoke-Docker $Config @("exec", "ctc-admin-api", "python", "lan_cli.py", "heartbeat", "--controller-id", $Actor, "--controller-version", $controllerVersion, "--subnet", [string]$Config.LanSubnet, "--host-ip", $HostIp) | Out-Null
+function Send-Heartbeat($Config, [string]$Actor, $Detected) {
+    Invoke-Docker $Config @("exec", "ctc-admin-api", "python", "lan_cli.py", "heartbeat", "--controller-id", $Actor, "--controller-version", $controllerVersion, "--subnet", [string]$Detected.Subnet, "--host-ip", [string]$Detected.HostIp) | Out-Null
 }
 function Begin-Apply($Config, [string]$Actor, [int]$Version) {
     $claim = Invoke-Docker $Config @("exec", "ctc-admin-api", "python", "lan_cli.py", "begin-apply", "--version", [string]$Version, "--actor", $Actor) | ConvertFrom-Json
     return [bool]$claim.claimed
 }
-function Record-Result($Config, [string]$Actor, [int]$Version, [bool]$Enabled, [string]$HostIp = "", [string]$ErrorText = "") {
+function Record-Result($Config, [string]$Actor, [int]$Version, [bool]$Enabled, $Detected = $null, [string]$ErrorText = "") {
     $arguments = @("exec", "ctc-admin-api", "python", "lan_cli.py", "record-result", "--enabled", $Enabled.ToString().ToLowerInvariant(), "--actor", $Actor, "--version", [string]$Version)
-    if ($HostIp) { $arguments += @("--host-ip", $HostIp) }
-    if ($Enabled) { $arguments += @("--subnet", [string]$Config.LanSubnet) }
+    if ($Detected) { $arguments += @("--host-ip", [string]$Detected.HostIp) }
+    if ($Enabled -and $Detected) { $arguments += @("--subnet", [string]$Detected.Subnet) }
     if ($ErrorText) { $arguments += @("--error", $ErrorText.Substring(0, [Math]::Min(500, $ErrorText.Length))) }
     Invoke-Docker $Config $arguments | Out-Null
 }
 function Invoke-ControllerCycle {
     $config = Read-ControllerConfig
     $actor = "host:$env:COMPUTERNAME:CTCArchLanController"
-    $hostIp = ""
+    $detected = $null
     try {
-        $hostIp = Resolve-LanAddress ([string]$config.LanSubnet)
+        $detected = Get-DetectedLan $config
+        $config | Add-Member -NotePropertyName DetectedHostIp -NotePropertyValue ([string]$detected.HostIp) -Force
+        $config | Add-Member -NotePropertyName DetectedSubnet -NotePropertyValue ([string]$detected.Subnet) -Force
+        $config | Add-Member -NotePropertyName DetectedInterfaceAlias -NotePropertyValue ([string]$detected.InterfaceAlias) -Force
+        Save-ControllerConfig $config
         Assert-DockerExposure $config
-        Send-Heartbeat $config $actor $hostIp
+        Send-Heartbeat $config $actor $detected
         $state = Get-RequestedState $config
-        $actualEnabled = Test-NetworkEnabled $config $hostIp
+        $actualEnabled = Test-NetworkEnabled $config $detected
         $needsApply = ([bool]$state.requested_enabled -ne $actualEnabled) -or ([bool]$state.effective_enabled -ne $actualEnabled) -or [bool]$state.last_error
         if (-not $needsApply) { return }
         if (-not (Begin-Apply $config $actor ([int]$state.version))) { return }
         if ([bool]$state.requested_enabled) {
-            Set-EnabledNetwork $config $hostIp
+            Assert-PrivateProfile $detected
+            Set-EnabledNetwork $config $detected
             Assert-DockerExposure $config
-            if (-not (Test-NetworkEnabled $config $hostIp)) { throw "Enabled network verification failed." }
-            Record-Result $config $actor ([int]$state.version) $true $hostIp
+            if (-not (Test-NetworkEnabled $config $detected)) { throw "Enabled network verification failed." }
+            Record-Result $config $actor ([int]$state.version) $true $detected
         } else {
             Set-DisabledNetwork $config
             Assert-DockerExposure $config
-            Record-Result $config $actor ([int]$state.version) $false $hostIp
+            Record-Result $config $actor ([int]$state.version) $false $detected
         }
     } catch {
         $safeError = $_.Exception.Message
         try { Set-DisabledNetwork $config } catch { $safeError = "Fail-closed cleanup failed." }
-        try { $state = Get-RequestedState $config; Record-Result $config $actor ([int]$state.version) $false $hostIp $safeError } catch { }
+        try { $state = Get-RequestedState $config; Record-Result $config $actor ([int]$state.version) $false $detected $safeError } catch { }
         throw
     }
 }

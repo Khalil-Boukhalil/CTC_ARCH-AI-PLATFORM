@@ -1,7 +1,7 @@
 <# One-time elevated installer for the protected fixed-function LAN controller. #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidatePattern('^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$')][string]$LanSubnet,
+    [string]$PreferredInterfaceAlias,
     [switch]$ConfirmConfiguration
 )
 $ErrorActionPreference = "Stop"
@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath $envPath)) { throw "Missing $envPath." }
 if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
 New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
 Copy-Item -LiteralPath $sourceController -Destination $installedController -Force
-[ordered]@{ LanSubnet = $LanSubnet; DockerPath = $dockerPath; AppliedAddresses = @() } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+[ordered]@{ PreferredInterfaceAlias = $PreferredInterfaceAlias; DockerPath = $dockerPath; AppliedAddresses = @() } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
 & $env:SystemRoot\System32\icacls.exe $installRoot /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not protect the controller installation directory." }
 $utf8 = [Text.UTF8Encoding]::new($false)
@@ -44,5 +44,5 @@ $principalSettings = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType Serv
 $settings = New-ScheduledTaskSettingsSet -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principalSettings -Settings $settings -Description "Fixed-function CTC ARCH LAN enable/disable controller" | Out-Null
 Start-ScheduledTask -TaskName $taskName
-Write-Output "Installed and started $taskName for $LanSubnet."
+Write-Output "Installed and started $taskName with automatic physical LAN detection."
 Write-Output "Caddy remains loopback-only; LAN access is provided only by controlled TCP 80/443 forwarding."

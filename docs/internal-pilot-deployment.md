@@ -22,18 +22,22 @@ This runbook deploys the existing platform on the company LAN only. It does not 
 These steps require access to the company router/DNS and must not be guessed or applied on another network.
 
 1. Create a DHCP reservation for `DESKTOP-PI8R542`, MAC `40-1A-58-22-7A-2E`, at its current address `192.168.10.106`.
-2. Add an internal DNS A record: `ai.ctc-arch.lan` → `192.168.10.106`.
+2. Add an internal DNS A record for `ai.ctc-arch.lan` pointing to the host's
+   current private IPv4 address.
 3. Do not add public DNS and do not configure NAT/port forwarding.
-4. From an elevated PowerShell session on the server, while connected to the verified Private `192.168.10.0/24` LAN, apply the narrow firewall rules:
+4. From an elevated PowerShell session on the server, install the fixed-function
+   controller once. It automatically detects the active physical Private LAN,
+   derives its CIDR, and reconciles DHCP/network changes:
 
 ```powershell
 Set-Location C:\Users\Khalil\Desktop\CTC_ARCH
-.\scripts\deployment\Configure-CTCArchFirewall.ps1 `
-  -LanSubnet '192.168.10.0/24' `
-  -ConfirmConfiguration
+.\scripts\deployment\Install-CTCArchLanController.ps1 -ConfirmConfiguration
 ```
 
-The script opens only TCP 80 and 443 to that subnet on the Private profile and disables the stale `CTC-ARCH Open WebUI` port-3000 rule. It does not disable Windows Firewall or open Docker application/database ports.
+The controller exposes only TCP 80 and 443 to the detected subnet on the
+Private profile. It does not disable Windows Firewall or publish Docker
+application/database ports. Normal enable/disable operation is then controlled
+only by the SUPERADMIN dashboard button.
 
 If internal DNS cannot be configured for a short pilot, an administrator may temporarily add this one line to each test PC's hosts file:
 
