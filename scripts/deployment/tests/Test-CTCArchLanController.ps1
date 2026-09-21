@@ -28,7 +28,7 @@ if ($installer.Contains('LanSubnet')) { throw "Installer must not require or per
 # CIDR derivation and the fail-closed ambiguous-interface branch without making
 # firewall, portproxy, Docker, or Scheduled Task changes.
 $ast = [Management.Automation.Language.Parser]::ParseFile($controllerPath, [ref]$null, [ref]$null)
-$helperNames = @('ConvertTo-IPv4Number', 'ConvertFrom-IPv4Number', 'Test-PrivateIPv4', 'Get-DetectedLan')
+$helperNames = @('ConvertTo-IPv4Number', 'ConvertFrom-IPv4Number', 'Test-PrivateIPv4', 'Get-DetectedLan', 'Test-FirewallSubnet')
 foreach ($name in $helperNames) {
     $definition = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
     if (-not $definition) { throw "Missing detection helper $name." }
@@ -64,4 +64,8 @@ try { Get-DetectedLan ([pscustomobject]@{ PreferredInterfaceAlias=''; DockerPath
     $ambiguousFailed = $_.Exception.Message -like 'Multiple active physical LAN interfaces*'
 }
 if (-not $ambiguousFailed) { throw "Multiple physical LAN interfaces did not fail closed." }
+if (-not (Test-FirewallSubnet '192.168.10.0/24' '192.168.10.0/24')) { throw "CIDR firewall subnet verification failed." }
+if (-not (Test-FirewallSubnet '192.168.10.0/255.255.255.0' '192.168.10.0/24')) { throw "Windows dotted-mask firewall subnet verification failed." }
+if (Test-FirewallSubnet 'Any' '192.168.10.0/24') { throw "Broad firewall subnet was incorrectly accepted." }
+if (Test-FirewallSubnet '192.168.11.0/255.255.255.0' '192.168.10.0/24') { throw "Different firewall subnet was incorrectly accepted." }
 Write-Output "PASS: LAN controller syntax and fixed-function safety invariants"

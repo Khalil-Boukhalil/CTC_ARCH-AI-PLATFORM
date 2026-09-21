@@ -7,7 +7,7 @@ param([ValidateSet("Run", "RunOnce", "DisableOnly")][string]$Mode = "Run")
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
-$controllerVersion = "1.1.0"
+$controllerVersion = "1.1.1"
 $configPath = Join-Path $PSScriptRoot "controller.json"
 $allowRules = @("CTC-ARCH HTTPS (LAN)", "CTC-ARCH HTTP Redirect (LAN)")
 $blockRules = @("CTC-ARCH HTTPS (LAN Disabled)", "CTC-ARCH HTTP (LAN Disabled)")
@@ -94,6 +94,20 @@ function Test-CanonicalSubnet([string]$Subnet) {
     $mask = ($allBits -shl (32 - $prefix)) -band $allBits
     return ((ConvertTo-IPv4Number $network) -band $mask) -eq (ConvertTo-IPv4Number $network)
 }
+function Test-FirewallSubnet([object]$ActualAddresses, [string]$ExpectedSubnet) {
+    $parts = $ExpectedSubnet.Split('/')
+    if ($parts.Count -ne 2) { return $false }
+    $network = [Net.IPAddress]::Parse($parts[0])
+    $prefix = [int]$parts[1]
+    if ($prefix -lt 0 -or $prefix -gt 32) { return $false }
+    $maskNumber = if ($prefix -eq 0) { [uint64]0 } else { ([uint64]4294967295 -shl (32 - $prefix)) -band [uint64]4294967295 }
+    $dottedMask = ConvertFrom-IPv4Number $maskNumber
+    $accepted = @($ExpectedSubnet, "$($network.IPAddressToString)/$dottedMask")
+    foreach ($address in @($ActualAddresses)) {
+        if ($accepted -contains [string]$address) { return $true }
+    }
+    return $false
+}
 function Invoke-Docker($Config, [string[]]$Arguments) {
     $output = & $Config.DockerPath @Arguments 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { throw "Required Docker operation failed." }
@@ -163,7 +177,7 @@ function Test-NetworkEnabled($Config, $Detected) {
         if (-not $rule -or $rule.Enabled -ne "True" -or $rule.Action -ne "Allow" -or $rule.Profile -notmatch "Private") { return $false }
         $portFilter = $rule | Get-NetFirewallPortFilter
         $addressFilter = $rule | Get-NetFirewallAddressFilter
-        if ([int]$portFilter.LocalPort -ne $ports[$index] -or $addressFilter.LocalAddress -notcontains $HostIp -or $addressFilter.RemoteAddress -notcontains $Subnet) { return $false }
+        if ([int]$portFilter.LocalPort -ne $ports[$index] -or $addressFilter.LocalAddress -notcontains $HostIp -or -not (Test-FirewallSubnet $addressFilter.RemoteAddress $Subnet)) { return $false }
     }
     if ((Get-Service -Name iphlpsvc).Status -ne "Running") { return $false }
     return $true
