@@ -36,7 +36,9 @@ COPY patches/collaboration-nav.patch /tmp/collaboration-nav.patch
 RUN git apply --recount --check /tmp/collaboration-nav.patch \
     && git apply --recount /tmp/collaboration-nav.patch
 COPY frontend/src/lib/apis/collaboration /source/src/lib/apis/collaboration
+COPY frontend/src/lib/apis/videos /source/src/lib/apis/videos
 COPY ["frontend/src/routes/collaboration", "/source/src/routes/(app)/collaboration/"]
+COPY ["frontend/src/routes/videos", "/source/src/routes/(app)/videos/"]
 
 # Restrict the Controls panel (advanced LLM parameters) to administrators.
 # Upstream components are kept intact; only the visibility conditions change.

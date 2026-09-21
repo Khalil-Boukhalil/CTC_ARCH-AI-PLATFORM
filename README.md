@@ -193,6 +193,11 @@ exposure from the System page, but a privileged container is never used: an
 operator must apply the request with the fixed host helper documented in
 [docs/lan-access.md](docs/lan-access.md).
 
+Employees also have a dedicated asynchronous Video Generation workspace backed
+by OpenRouter's video API. Model tiers, supported options, pricing estimates,
+polling, retention and operational limits are documented in
+[docs/video-generation.md](docs/video-generation.md).
+
 - **Authenticated users:** every workspace and API action requires an Open WebUI
   session; self-signup is disabled.
 - **Ownership:** chats, uploads, generated artifacts and edits are enforced server-side

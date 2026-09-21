@@ -47,6 +47,7 @@
 	$: projectsActive = path.startsWith('/projects') || path.startsWith('/folders');
 	$: sharedActive = path.startsWith('/collaboration');
 	$: imagesActive = path.startsWith('/images');
+	$: videosActive = path.startsWith('/videos');
 	$: adminActive = path.startsWith('/admin');
 
 	const startNewChat = async () => {
@@ -150,6 +151,12 @@
 					</a>
 				</Tooltip>
 			{/if}
+
+			<Tooltip content="Video Generation" placement="right">
+				<a class="ctc-rail-item" href="/videos" data-active={videosActive} aria-current={videosActive ? 'page' : undefined} on:click={closeOnMobile}>
+					<Icon name="video" size={20} /><span>Video</span>
+				</a>
+			</Tooltip>
 		</div>
 
 		{#if isAdmin}
@@ -236,6 +243,9 @@
 				<span>Images</span>
 			</a>
 		{/if}
+		<a class="ctc-mobile-nav-item" href="/videos" data-active={videosActive} on:click={closeOnMobile}>
+			<Icon name="video" size={18} /><span>Video Generation</span>
+		</a>
 		{#if isAdmin}
 			<a class="ctc-mobile-nav-item" href="/admin/" data-active={false}>
 				<Icon name="dashboard" size={18} />

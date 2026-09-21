@@ -28,13 +28,14 @@ function dependency(name, description, state, detail) {
 }
 
 export async function loadConsoleData() {
-  const [usageResponse, modelResponse, collaborationResponse, accessResponse] = await Promise.all([
+  const [usageResponse, modelResponse, collaborationResponse, accessResponse, videoUsageResponse] = await Promise.all([
     fetch(`${adminApiUrl}/admin/usage`, REQUEST_OPTIONS),
     fetch(`${adminApiUrl}/admin/model-usage`, REQUEST_OPTIONS),
     // Collaboration analytics is allowed to fail independently: the rest of the
     // console is still useful without it.
     fetch(`${adminApiUrl}/admin/collaboration/analytics`, REQUEST_OPTIONS).catch(() => null),
     fetch(`${adminApiUrl}/admin/platform/access`, REQUEST_OPTIONS),
+    fetch(`${adminApiUrl}/admin/videos/usage`, REQUEST_OPTIONS).catch(() => null),
   ]);
 
   const deniedResponse = [usageResponse, modelResponse, accessResponse].find(
@@ -88,12 +89,19 @@ export async function loadConsoleData() {
     lan = await superadminRequest("/lan");
   }
 
+  let videoUsage = [];
+  if (videoUsageResponse?.ok) {
+    const payload = await videoUsageResponse.json().catch(() => []);
+    videoUsage = Array.isArray(payload) ? payload : [];
+  }
+
   return {
     users,
     modelUsage,
     access,
     lan,
     collaboration,
+    videoUsage,
     collaborationError,
     dependencies: deriveDependencies({ collaborationResponse }),
   };

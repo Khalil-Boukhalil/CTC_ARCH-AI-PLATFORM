@@ -209,6 +209,14 @@ export default function App() {
   );
 
   const collaborationTotals = data?.collaboration?.totals ?? null;
+  const videoTotals = useMemo(() => (data?.videoUsage ?? []).reduce(
+    (totals, row) => ({
+      jobs: totals.jobs + (row.jobs ?? 0),
+      completed: totals.completed + (row.status === "completed" ? (row.jobs ?? 0) : 0),
+      cost: totals.cost + (row.provider_cost_usd ?? 0),
+    }),
+    { jobs: 0, completed: 0, cost: 0 },
+  ), [data]);
   const current = SECTIONS.find((item) => item.id === section) ?? SECTIONS[0];
   const dark = theme === "dark";
 
@@ -367,6 +375,11 @@ export default function App() {
                     ) : (
                       <StatTile label="Active shared projects" value="" unavailable />
                     )}
+                    <StatTile
+                      label="Video jobs"
+                      value={integerFormatter.format(videoTotals.jobs)}
+                      note={`${integerFormatter.format(videoTotals.completed)} completed · ${costFormatter.format(videoTotals.cost)} provider cost`}
+                    />
                   </div>
 
                   <div className="console-grid console-grid--two">
