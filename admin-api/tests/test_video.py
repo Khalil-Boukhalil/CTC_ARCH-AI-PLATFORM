@@ -128,7 +128,7 @@ def test_provider_client_uses_server_side_bearer_and_documented_base_url(monkeyp
 
 
 def test_authenticated_generation_uses_server_mapping_and_never_exposes_key(monkeypatch):
-    monkeypatch.setattr(video, "enforce_rate_limit", lambda _user_id: None)
+    monkeypatch.setattr(video, "reserve_rate_limit", lambda _user_id: ("key", "token"))
     monkeypatch.setattr(video, "create_job", lambda user, body, tier: job(status="submitting"))
     monkeypatch.setattr(video, "update_submitted", lambda _id, payload: job(status=payload["status"]))
     with TestClient(main.app) as client:
@@ -144,7 +144,7 @@ def test_authenticated_generation_uses_server_mapping_and_never_exposes_key(monk
     {"resolution": "4K"}, {"prompt": "  "}, {"command": "whoami"},
 ])
 def test_invalid_parameters_are_rejected_before_provider(monkeypatch, change):
-    monkeypatch.setattr(video, "enforce_rate_limit", lambda _user_id: pytest.fail("rate limiter called"))
+    monkeypatch.setattr(video, "reserve_rate_limit", lambda _user_id: pytest.fail("rate limiter called"))
     body = {"prompt": "A valid video prompt", "tier": "LITE", "aspect_ratio": "16:9", "duration": 4, "resolution": "720p"}
     body.update(change)
     with TestClient(main.app) as client:
@@ -155,7 +155,9 @@ def test_invalid_parameters_are_rejected_before_provider(monkeypatch, change):
 
 def test_provider_failure_marks_job_failed(monkeypatch):
     FakeClient.submit_result = video.ProviderError(500, "provider unavailable")
-    monkeypatch.setattr(video, "enforce_rate_limit", lambda _user_id: None)
+    monkeypatch.setattr(video, "reserve_rate_limit", lambda _user_id: ("key", "token"))
+    released = []
+    monkeypatch.setattr(video, "release_rate_limit", lambda value: released.append(value))
     monkeypatch.setattr(video, "create_job", lambda *_: job(status="submitting"))
     failed = []
     monkeypatch.setattr(video, "fail_job", lambda job_id, message: failed.append((job_id, message)))
@@ -163,6 +165,7 @@ def test_provider_failure_marks_job_failed(monkeypatch):
         response = client.post("/videos/jobs", headers=headers(), json={"prompt": "A valid video prompt", "tier": "LITE", "aspect_ratio": "16:9", "duration": 4, "resolution": "720p"})
     assert response.status_code == 502
     assert failed and failed[0][1] == "provider unavailable"
+    assert released == [("key", "token")]
 
 
 @pytest.mark.parametrize("status", ["pending", "in_progress", "completed", "failed", "cancelled", "expired"])
@@ -196,25 +199,67 @@ def test_missing_configuration_fails_closed(monkeypatch):
 
 
 def test_hourly_rate_limit_is_enforced(monkeypatch):
-    class Pipeline:
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
-        def incr(self, _key): return self
-        def expire(self, _key, _seconds): return self
-        def execute(self): return [6, True]
     class RedisClient:
-        def pipeline(self): return Pipeline()
+        def eval(self, *_args): return 0
     monkeypatch.setenv("VIDEO_MAX_REQUESTS_PER_HOUR", "5")
     monkeypatch.setattr(video.redis.Redis, "from_url", lambda *_args, **_kwargs: RedisClient())
     with pytest.raises(video.HTTPException) as error:
-        video.enforce_rate_limit(USER_ID)
+        video.reserve_rate_limit(USER_ID)
     assert error.value.status_code == 429
+
+
+def test_rate_reservation_is_atomic_and_releasable(monkeypatch):
+    calls = []
+    class RedisClient:
+        def eval(self, script, key_count, key, token, limit, timestamp):
+            calls.append((script, key_count, key, token, limit, timestamp))
+            return 1
+        def zrem(self, key, token):
+            calls.append(("release", key, token))
+    redis_client = RedisClient()
+    monkeypatch.setattr(video.redis.Redis, "from_url", lambda *_args, **_kwargs: redis_client)
+    reservation = video.reserve_rate_limit(USER_ID)
+    assert reservation[0].startswith(f"ctc:video:quota:{USER_ID}:")
+    assert calls[0][1] == 1 and calls[0][4] == 5
+    video.release_rate_limit(reservation)
+    assert calls[-1] == ("release", *reservation)
+
+
+def test_rate_reservation_is_retained_after_provider_acceptance(monkeypatch):
+    monkeypatch.setattr(video, "reserve_rate_limit", lambda _user_id: ("key", "token"))
+    monkeypatch.setattr(video, "create_job", lambda *_: job(status="submitting"))
+    monkeypatch.setattr(video, "update_submitted", lambda _id, payload: job(status=payload["status"]))
+    monkeypatch.setattr(video, "release_rate_limit", lambda _value: pytest.fail("accepted quota released"))
+    with TestClient(main.app) as client:
+        response = client.post("/videos/jobs", headers=headers(), json={"prompt": "A valid video prompt", "tier": "LITE", "aspect_ratio": "16:9", "duration": 4, "resolution": "720p"})
+    assert response.status_code == 202
+
+
+def test_ambiguous_provider_failure_retains_reservation(monkeypatch):
+    FakeClient.submit_result = video.ProviderError(503, "provider response lost", acceptance_unknown=True)
+    monkeypatch.setattr(video, "reserve_rate_limit", lambda _user_id: ("key", "token"))
+    monkeypatch.setattr(video, "create_job", lambda *_: job(status="submitting"))
+    monkeypatch.setattr(video, "fail_job", lambda *_: None)
+    monkeypatch.setattr(video, "release_rate_limit", lambda _value: pytest.fail("ambiguous quota released"))
+    with TestClient(main.app) as client:
+        response = client.post("/videos/jobs", headers=headers(), json={"prompt": "A valid video prompt", "tier": "LITE", "aspect_ratio": "16:9", "duration": 4, "resolution": "720p"})
+    assert response.status_code == 503
+
+
+def test_post_acceptance_local_failure_retains_reservation(monkeypatch):
+    monkeypatch.setattr(video, "reserve_rate_limit", lambda _user_id: ("key", "token"))
+    monkeypatch.setattr(video, "create_job", lambda *_: job(status="submitting"))
+    monkeypatch.setattr(video, "update_submitted", lambda *_: (_ for _ in ()).throw(RuntimeError("database unavailable")))
+    monkeypatch.setattr(video, "release_rate_limit", lambda _value: pytest.fail("accepted quota released"))
+    with TestClient(main.app, raise_server_exceptions=False) as client:
+        response = client.post("/videos/jobs", headers=headers(), json={"prompt": "A valid video prompt", "tier": "LITE", "aspect_ratio": "16:9", "duration": 4, "resolution": "720p"})
+    assert response.status_code == 500
 
 
 def test_invalid_limit_configuration_fails_closed(monkeypatch):
     monkeypatch.setenv("VIDEO_MAX_REQUESTS_PER_HOUR", "unlimited")
     with pytest.raises(video.HTTPException) as error:
-        video.enforce_rate_limit(USER_ID)
+        video.reserve_rate_limit(USER_ID)
     assert error.value.status_code == 503
 
 

@@ -2,8 +2,12 @@
 
 ## Architecture
 
-CTC ARCH uses OpenRouter's dedicated asynchronous video API, not chat
-completions and not a fabricated LiteLLM video route:
+CTC ARCH uses a narrowly scoped server-side adapter for OpenRouter's dedicated
+asynchronous video API. The pinned LiteLLM 1.99.0 exposes an OpenAI-shaped video
+surface but has no OpenRouter video provider implementation, so it cannot
+translate OpenRouter's capability catalog, request schema, asynchronous job
+schema, polling, or content retrieval. Forcing this path through LiteLLM would
+break generation rather than centralize it:
 
 1. Authenticated browser submits `POST /admin-api/videos/jobs`.
 2. Admin API validates the prompt and selected capabilities against the current
@@ -56,16 +60,22 @@ and provider request agree.
 After completion, OpenRouter's `usage.cost` is stored as
 `provider_cost_usd`. `GET /admin-api/admin/videos/usage` aggregates job counts
 and costs by tier, model and status, and the Admin Dashboard includes the total.
-Video spend is currently reported separately from LiteLLM chat/image spend and
-does not consume the existing LiteLLM-backed monthly budget. This is a known
-experimental limitation; configure conservative request limits and OpenRouter
-workspace limits before enabling employee access.
+Video metadata and provider-reported cost are stored in the same PostgreSQL and
+surfaced in the Admin Dashboard, but video spend remains separate from LiteLLM
+chat/image spend and does not consume the existing LiteLLM-backed monthly
+budget. This is a known experimental limitation until LiteLLM implements the
+OpenRouter async video contract. Configure conservative accepted-job limits and
+OpenRouter workspace limits before enabling employee access.
 
 ## Limits and errors
 
 - Prompt: 3–2000 trimmed characters.
 - Parameters: exact match to discovered capabilities.
-- Default hourly submissions per user: 5 (`VIDEO_MAX_REQUESTS_PER_HOUR`).
+- Default hourly provider attempts per user: 5 (`VIDEO_MAX_REQUESTS_PER_HOUR`).
+  Validation/database failures and definitive provider rejections release their
+  atomic reservation. Accepted jobs retain it; ambiguous network/response
+  failures retain it conservatively because the provider may have accepted the
+  job. Reservations expire with the hourly window.
 - Default simultaneous active jobs per user: 2 (`VIDEO_MAX_ACTIVE_JOBS_PER_USER`).
 - Redis rate-limit failure is fail-closed; provider and database failures return
   explicit errors without logging credentials.

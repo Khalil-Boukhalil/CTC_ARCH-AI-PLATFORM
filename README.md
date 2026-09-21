@@ -195,7 +195,9 @@ Windows LAN controller documented in [docs/lan-access.md](docs/lan-access.md).
 After installation, dashboard enable/disable requests apply automatically.
 
 Employees also have a dedicated asynchronous Video Generation workspace backed
-by OpenRouter's video API. Model tiers, supported options, pricing estimates,
+by a narrowly scoped server-side adapter for OpenRouter's video API because the
+pinned LiteLLM release does not implement OpenRouter async video. Model tiers,
+supported options, pricing estimates,
 polling, retention and operational limits are documented in
 [docs/video-generation.md](docs/video-generation.md).
 

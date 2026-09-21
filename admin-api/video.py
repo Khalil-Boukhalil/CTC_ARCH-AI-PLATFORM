@@ -69,9 +69,10 @@ class VideoRequest(BaseModel):
 
 
 class ProviderError(Exception):
-    def __init__(self, status_code, detail):
+    def __init__(self, status_code, detail, *, acceptance_unknown=False):
         self.status_code = status_code
         self.detail = str(detail)[:500]
+        self.acceptance_unknown = acceptance_unknown
         super().__init__(self.detail)
 
 
@@ -98,7 +99,14 @@ class OpenRouterVideoClient:
         try:
             response = self.client.request(method, f"{self.base_url}{path}", **kwargs)
         except httpx.RequestError as error:
-            raise ProviderError(503, "OpenRouter video service is unavailable") from error
+            # A connect/pool failure cannot have created a provider job. A read
+            # or write failure can occur after the provider accepted it, so its
+            # quota reservation must be retained to prevent bypass.
+            acceptance_unknown = not isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
+            raise ProviderError(
+                503, "OpenRouter video service is unavailable",
+                acceptance_unknown=acceptance_unknown,
+            ) from error
         if not response.is_success:
             detail = f"OpenRouter returned HTTP {response.status_code}"
             try:
@@ -114,7 +122,9 @@ class OpenRouterVideoClient:
         try:
             return response.json()
         except ValueError as error:
-            raise ProviderError(502, "OpenRouter returned an invalid response") from error
+            raise ProviderError(
+                502, "OpenRouter returned an invalid response", acceptance_unknown=True
+            ) from error
 
     def models(self):
         return self._json("GET", "/videos/models")
@@ -253,22 +263,43 @@ def validate_selection(body, config):
     return tier
 
 
-def enforce_rate_limit(user_id):
+_RATE_RESERVE_SCRIPT = """
+local count = redis.call('ZCARD', KEYS[1])
+if count >= tonumber(ARGV[2]) then return 0 end
+redis.call('ZADD', KEYS[1], ARGV[3], ARGV[1])
+redis.call('EXPIRE', KEYS[1], 3700)
+return 1
+"""
+
+
+def reserve_rate_limit(user_id):
     try:
         limit = positive_env_int("VIDEO_MAX_REQUESTS_PER_HOUR", 5)
     except ValueError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     client = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://redis:6379/0"), socket_timeout=3)
-    key = f"ctc:video:rate:{user_id}:{int(time.time() // 3600)}"
+    key = f"ctc:video:quota:{user_id}:{int(time.time() // 3600)}"
+    token = str(uuid4())
     try:
-        with client.pipeline() as pipeline:
-            pipeline.incr(key)
-            pipeline.expire(key, 3700)
-            count, _ = pipeline.execute()
+        reserved = client.eval(_RATE_RESERVE_SCRIPT, 1, key, token, limit, time.time())
     except redis.RedisError as error:
         raise HTTPException(status_code=503, detail="Video rate limiter is unavailable") from error
-    if count > limit:
+    if not reserved:
         raise HTTPException(status_code=429, detail="Hourly video generation limit reached")
+    return key, token
+
+
+def release_rate_limit(reservation):
+    if not reservation:
+        return
+    key, token = reservation
+    client = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://redis:6379/0"), socket_timeout=3)
+    try:
+        client.zrem(key, token)
+    except redis.RedisError:
+        # Failure is deliberately conservative: an unconfirmed provider
+        # submission must not become a quota-bypass path.
+        pass
 
 
 def _serialize_job(row):
@@ -325,7 +356,7 @@ def update_submitted(job_id, payload):
     provider_id = payload.get("id")
     status = payload.get("status", "pending")
     if not isinstance(provider_id, str) or not PROVIDER_JOB_ID_PATTERN.fullmatch(provider_id) or status not in PROVIDER_STATUSES:
-        raise ProviderError(502, "OpenRouter returned an invalid video job")
+        raise ProviderError(502, "OpenRouter returned an invalid video job", acceptance_unknown=True)
     with closing(_connection()) as connection:
         with connection.cursor(cursor_factory=RealDictCursor) as cursor:
             cursor.execute(
@@ -428,11 +459,13 @@ def video_jobs(request: Request, limit: int = Query(20, ge=1, le=50)):
 def submit_video(body: VideoRequest, request: Request):
     client = None
     job = None
+    reservation = None
+    provider_accepted_possible = False
     try:
         client = video_client_factory()
         config = build_video_config(client)
         tier = validate_selection(body, config)
-        enforce_rate_limit(request.state.openwebui_user["id"])
+        reservation = reserve_rate_limit(request.state.openwebui_user["id"])
         job = create_job(request.state.openwebui_user, body, tier)
         payload = client.submit({
             "model": tier["model_id"],
@@ -442,13 +475,22 @@ def submit_video(body: VideoRequest, request: Request):
             "resolution": body.resolution,
             "generate_audio": True,
         })
+        provider_accepted_possible = True
         return _serialize_job(update_submitted(job["id"], payload))
     except ProviderError as error:
         if job:
             fail_job(job["id"], error.detail)
+        if not error.acceptance_unknown and not provider_accepted_possible:
+            release_rate_limit(reservation)
         raise HTTPException(status_code=_provider_http_status(error), detail=error.detail) from error
     except ValueError as error:
+        if not provider_accepted_possible:
+            release_rate_limit(reservation)
         raise HTTPException(status_code=503, detail=str(error)) from error
+    except BaseException:
+        if not provider_accepted_possible:
+            release_rate_limit(reservation)
+        raise
     finally:
         if client:
             client.close()
